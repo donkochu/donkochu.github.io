@@ -494,3 +494,24 @@ button.primary:disabled { background: var(--panel3); color: var(--dim); box-shad
 .wday{display:grid;gap:3px;font-size:13px;margin:4px 0 10px}
 .draft .side h3, .match .tn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1400px) { .top { gap: 10px; } .top .brand { font-size: 18px; } .nav button { padding: 0 9px; } .top .stat.dim { display: none; } }
+.guide ol { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; gap: 8px; }
+.guide li { display: grid; grid-template-columns: 190px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; background: var(--bg2); border-left: 4px solid var(--accent); }
+.guide li.done { border-left-color: var(--line); opacity: .6; }
+.guide li span { font-size: 13px; color: var(--text); }
+.dr.used { opacity: .55; } .dr-got { color: var(--accent); font-weight: 400; }
+@media (max-height: 820px) { .hero { padding: 4px 4px 3px; } .hero .rl { display: none; } .hero .nm { margin-top: 2px; } .draft .slot { min-height: 0; } }
+.dfilt { flex-wrap: wrap; } .dfilt button { white-space: nowrap; } .dfilt .dim { flex-basis: 100%; margin: 4px 0 0; }
+@media (max-height: 820px) {
+  .match .score .tn { padding: 4px 12px; font-size: 20px; } .match .score .mid { padding-top: 2px; }
+  .match .cv-wrap { margin-bottom: 4px; } .match .ctl { margin: 4px 0 !important; }
+  .match .pr { padding-top: 2px !important; padding-bottom: 2px !important; min-height: 0 !important; } .match .pr .glyph { width: 26px !important; height: 26px !important; }
+}
+@media (max-height: 820px) { .match .pr .pn .dim { display: none; } .match .pr .pn b { font-size: 12px; } .match .teams2 .tpanel { gap: 2px !important; } }
+.our-yr { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.our-yr div { background: var(--bg2); padding: 6px 12px; display: grid; gap: 2px; min-width: 120px; border-left: 3px solid var(--accent); }
+.our-yr .dim { font-size: 11px; }
+.rs-others p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poster .side b, .poster .side > b { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard h3 { margin-top: 12px; }
+.resumed { background: var(--bg2); border-left: 4px solid var(--gold, #e8b84a); padding: 6px 10px; margin: 0 0 6px; font-size: 13px; }
+@media (min-width: 1700px) { .wrap { max-width: 1520px; } }

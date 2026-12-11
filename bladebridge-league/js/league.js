@@ -81,14 +81,16 @@
         const tier = (human ? 48 : 46 + aiOff + ri(rng, 0, 10));
         const p = makePlayer(rng, usedN, tier, r); p.teamId = t.id; st.players[p.id] = p; t.roster.push(p.id);
       }
+      // 사람 구단은 종합이 높은 5명을 주전으로(포지션은 숙련 분포일 뿐 출전 제약이 아님)
+      if (human) t.roster.sort((a, b) => G.overall(st.players[b]) - G.overall(st.players[a]));
       st.teams.push(t);
     }
-    for (let i = 0; i < 16; i++) { const p = makePlayer(rng, usedN, ri(rng, 34, 52)); st.players[p.id] = p; } // 남은 자유계약 선수는 주전보다 약하다
+    for (let i = 0; i < 16; i++) { const p = makePlayer(rng, usedN, ri(rng, 32, 46)); st.players[p.id] = p; } // 리그 시작 자유계약 선수는 주전보다 약하다(후보감)
     st.phase = 'spring'; st.points = {};
     st.schedule = roundRobin(st.teams.map(t => t.id)); st.regLen = st.schedule.length;
     dealSponsors(st);
     st.news.push({ week: 0, text: `시즌 ${st.season} 봄 시즌 개막 · ${st.teams.length}개 구단 · ${st.schedule.length}주` });
-    G.aiMarket(st);
+    st.guide = { on: true };
     return st;
   };
 
@@ -269,12 +271,22 @@
   G.replaySim = rec => new G.Sim(rec.specA, rec.specB, rec.seed, { tacticLog: rec.tacticLog });
 
   // 재생용: 저장된 결과로 같은 경기 다시 만들기 (선수 능력치는 경기 당시 스냅샷이 아니라 현재값이므로 정확 재현은 snap 필요)
-  G.TRAIN_OPTIONS = { mech: '피지컬', sense: '판단력', team: '팀워크', hero: '영웅 숙련', rest: '휴식' };
+  G.TRAIN_OPTIONS = { auto: '코치 맡김', mech: '피지컬', sense: '판단력', team: '팀워크', hero: '영웅 숙련', rest: '휴식' };
+  // 코치 맡김(기본값): 컨디션 55 미만이면 휴식, 아니면 세 능력치 중 가장 낮은 것
+  G.autoPlan = p => p.condition < 55 ? { focus: 'rest' } : { focus: ['mech', 'sense', 'team'].sort((a, b) => p[a] - p[b])[0] };
+  G.planOf = (t, id, p) => { const pl = t.train[id]; return !pl || pl.focus === 'auto' ? G.autoPlan(p) : pl; };
 
   // ---------- 주간 진행 (경기 후) ----------
   G.endWeek = function (st) {
     const rng = G.weekRng(st, 'train');
     const news = [];
+    // 사람 구단 경기 결과를 소식에 (시리즈는 마지막 세트 기준)
+    for (const t of st.teams) if (t.human) {
+      const rs = st.results.filter(r => r.season === st.season && r.phase === G.phaseOf(st) && r.week === st.week && (r.a === t.id || r.b === t.id)), r = rs[rs.length - 1];
+      if (!r) continue;
+      const o = G.team(st, r.a === t.id ? r.b : r.a), me0 = r.a === t.id ? 0 : 1, sc = r.series || r.score;
+      news.push(`${t.name} ${r.winner === t.id ? '승리' : '패배'} vs ${o.name} (${r.series ? '세트' : '킬'} ${sc[me0]}:${sc[1 - me0]})`);
+    }
     for (const t of st.teams) {
       // 재정
       const pay = t.roster.reduce((a, id) => a + st.players[id].salary, 0);
@@ -288,7 +300,7 @@
         t.train[id] = p.condition < 55 ? { focus: 'rest' } : { focus: ['mech', 'sense', 'team', 'hero'][Math.floor(rng() * 4)], hero: G.topHeroes(p, 1)[0]?.[0] };
       }
       for (const id of t.roster) {
-        const p = st.players[id], plan = t.train[id] || { focus: 'rest' };
+        const p = st.players[id], plan = G.planOf(t, id, p);
         const before = G.overall(p);
         const ageF = p.age <= 20 ? 1.3 : p.age <= 23 ? 1.0 : p.age <= 26 ? 0.7 : 0.4;
         const room = clamp((p.potential - G.overall(p)) / 25, 0.1, 1.2);
@@ -358,7 +370,7 @@
     if (st.week === R && st.schedule.length === R) {
       const top = G.standings(st).slice(0, 4).map(t => t.id);
       if (top.length < 4) { st.splitOver = true; return; }
-      st.seeds = top;
+      st.seeds = top; st.regTable = G.standings(st).map(t => t.id);
       G.team(st, top[0]).budget += 600; // 정규 1위 상금은 바로
       st.schedule.push([[top[2], top[3]]]);
       st.news.push({ week: st.week, text: `${G.PHASE_NAMES[ph]} 정규 리그 종료 · 1위 ${G.team(st, top[0]).name} 결승 직행(상금 600G), 2위 ${G.team(st, top[1]).name} 플레이오프 직행` });
@@ -373,7 +385,7 @@
       st.points = st.points || {};
       [champ, runner, third, fourth].forEach((id, i) => (st.points[id] = (st.points[id] || 0) + G.SPLIT_POINTS[ph][i]));
       st.honors = st.honors || [];
-      st.honors.push({ season: st.season, kind: ph, champ, champName: G.team(st, champ).name, runner, runnerName: G.team(st, runner).name, mvp: r && r.mvp, regTop: st.seeds[0], series: r && r.series });
+      st.honors.push({ season: st.season, kind: ph, champ, champName: G.team(st, champ).name, runner, runnerName: G.team(st, runner).name, mvp: r && r.mvp, regTop: st.seeds[0], series: r && r.series, third, fourth, table: st.regTable });
       st.news.push({ week: st.week, text: `${G.team(st, champ).name} ${G.PHASE_NAMES[ph]} 우승! 상금 1,500G · 포인트 +${G.SPLIT_POINTS[ph][0]}` });
       st.splitOver = true;
     }
@@ -443,7 +455,7 @@
       const [x, y] = st.schedule[R + 1][0], r = lastOf(st, R + 1, x, y), champ = r ? r.winner : x, runner = champ === x ? y : x;
       const c = G.team(st, champ), ru = G.team(st, runner);
       if (!c.foreign) c.budget += 3000 + (G.sponsorOf(c).champ || 0); if (!ru.foreign) ru.budget += 1200;
-      st.honors.push({ season: st.season, kind: 'worlds', champ, champName: c.name, champRegion: c.region, runner, runnerName: ru.name, mvp: r && r.mvp, series: r && r.series });
+      st.honors.push({ season: st.season, kind: 'worlds', champ, champName: c.name, champRegion: c.region, runner, runnerName: ru.name, mvp: r && r.mvp, series: r && r.series, entrants: st.world.entrants, semis: st.schedule[R].flat() });
       st.news.push({ week: st.week, text: `${c.name}${c.region ? `(${c.region})` : ''} 천하제일전 우승!` });
       st.seasonOver = true;
     }

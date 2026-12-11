@@ -115,7 +115,7 @@
     // 성장·계약
     grower:     { cat: '성장', label: '노력파',   desc: '훈련 성장량 +40%' },
     mentor:     { cat: '성장', label: '멘토',     desc: '같은 팀 22세 이하 선수의 훈련 성장량 +15%' },
-    loyal:      { cat: '계약', label: '원클럽맨', desc: '주급 -20%' },
+    loyal:      { cat: '계약', label: '원클럽맨', desc: '주급 -20%, 다른 구단의 이적 제안을 거절' },
     // 나쁜 특성
     tilt:       { cat: '멘탈', label: '유리 멘탈', desc: '킬 수가 5 이상 뒤지면 피해 -8%', bad: true },
     choke:      { cat: '멘탈', label: '새가슴',   desc: '체력 35% 미만일 때 피해 -10%', bad: true },
