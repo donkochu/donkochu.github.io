@@ -145,9 +145,12 @@
     const front = mine.filter(h => G.ROLES[h.role].front).length;
     const heal = mine.some(h => h.role === 'SUPPORT');
     const ranged = mine.filter(h => !G.ROLES[h.role].front).length;
+    // 이미 고른 영웅을 맡을 선수를 빼고, 남은 선수 중 가장 잘 다루는 사람 기준으로 본다
+    const used = new Set(d.picks[side].length ? G.bestAssign(myPlayers, d.picks[side]).slice(0, d.picks[side].length) : []);
+    const free = myPlayers.filter(p => !used.has(p.id));
     let best = null, bs = -1e9;
     for (const h of avail) {
-      const m = Math.max(...myPlayers.map(p => G.mastery(p, h.id)));
+      const m = Math.max(...(free.length ? free : myPlayers).map(p => G.mastery(p, h.id)));
       let s = m + rng() * 12;
       if (intel) {
         s += intel.meta[h.id] * 50;
@@ -179,12 +182,14 @@
     return best.map(pi => players[pi].id); // heroIds[i] 를 맡을 선수 id
   };
 
-  G.aiTactic = function (heroIds, rng) {
+  // AI 전술: 조합에 맞는 전술을 기본으로, 상대가 최근에 쓴 전술을 알면 가끔 그 상성을 고른다
+  G.aiTactic = function (heroIds, rng, oppLast) {
     const hs = heroIds.map(id => G.HERO_BY_ID[id]);
     const ranged = hs.filter(h => !G.ROLES[h.role].front).length;
-    const assassins = hs.filter(h => h.role === 'ASSASSIN' || h.role === 'FIGHTER').length;
-    if (ranged >= 3 && rng() < 0.6) return 'poke';
-    if (assassins >= 2 && rng() < 0.5) return 'dive';
+    const divers = hs.filter(h => h.role === 'ASSASSIN' || h.role === 'FIGHTER').length;
+    if (oppLast && oppLast !== 'balanced' && rng() < 0.35) return Object.keys(G.TAC_EDGE).find(k => G.TAC_EDGE[k] === oppLast);
+    if (ranged >= 3 && rng() < 0.5) return 'poke';
+    if (divers >= 2 && rng() < 0.5) return 'dive';
     return ['balanced', 'siege', 'balanced', 'poke', 'dive'][Math.floor(rng() * 5)];
   };
 
@@ -208,15 +213,16 @@
     }
     return {
       draft: d,
-      a: G.buildSpec(st, ta, d.picks[0], G.bestAssign(pa, d.picks[0]), ta.human ? ta.tactic : G.aiTactic(d.picks[0], rng), d.bans[0]),
-      b: G.buildSpec(st, tb, d.picks[1], G.bestAssign(pb, d.picks[1]), tb.human ? tb.tactic : G.aiTactic(d.picks[1], rng), d.bans[1]),
+      a: G.buildSpec(st, ta, d.picks[0], G.bestAssign(pa, d.picks[0]), ta.human ? ta.tactic : G.aiTactic(d.picks[0], rng, tb.lastTac), d.bans[0]),
+      b: G.buildSpec(st, tb, d.picks[1], G.bestAssign(pb, d.picks[1]), tb.human ? tb.tactic : G.aiTactic(d.picks[1], rng, ta.lastTac), d.bans[1]),
     };
   };
 
   // ---------- 경기 결과 반영 ----------
-  G.applyResult = function (st, ta, tb, res, specA, specB, matchSeed) {
+  G.applyResult = function (st, ta, tb, res, specA, specB, matchSeed, setInfo) {
     const snapA = slimSpec(specA), snapB = slimSpec(specB); // 능력치 변화 전에 저장
     const win = res.winner === 0 ? ta : tb, lose = res.winner === 0 ? tb : ta;
+    ta.lastTac = specA.tactic; tb.lastTac = specB.tactic; // 상대 분석용: 최근에 쓴 전술
     const po = G.isPlayoffWeek(st);
     if (!po) {
       win.w++; lose.l++;
@@ -231,7 +237,7 @@
       p.season.games++; p.season.k += h.k; p.season.d += h.d; p.season.a += h.a;
       const hr = (p.season.h = p.season.h || {})[h.heroId] || (p.season.h[h.heroId] = [0, 0]); hr[0]++; if (h.team === res.winner) hr[1]++;
       const own = G.team(st, p.teamId);
-      p.mastery[h.heroId] = Math.min(99, G.mastery(p, h.heroId) + 1.5 * (1 + (own ? G.facLv(own, 'lab') : 0) * 0.3));
+      { const m0 = G.mastery(p, h.heroId); p.mastery[h.heroId] = Math.min(99, m0 + 1.5 * (1 + (own ? G.facLv(own, 'lab') : 0) * 0.3) * Math.max(0.15, (100 - m0) / 60)); } // 높을수록 덜 오름
       const led = res.heroes.some(o => o !== h && o.team === h.team && (st.players[o.playerId]?.traits || []).includes('leader'));
       p.condition = clamp(p.condition - ((p.traits || []).includes('steady') ? 3 : 6) + (led ? 2 : 0), 0, 100);
       if (h.team === res.winner) { const s = h.k * 3 + h.a * 1.5 - h.d * 1.5 + h.dmg / 1000; if (s > ms) { ms = s; mvp = h; } }
@@ -242,6 +248,7 @@
       score: [res.teams[0].kills, res.teams[1].kills], towers: [res.teams[0].towers, res.teams[1].towers],
       minutes: +(res.ticks / G.TPS / 60).toFixed(1), reason: res.reason, mvp: mvp ? mvp.playerId : null,
       specA: snapA, specB: snapB, tacticLog: res.tacticLog || [],
+      set: setInfo ? setInfo.set : undefined, series: setInfo ? setInfo.series : undefined,
     };
     st.results.push(rec);
     return rec;
@@ -289,8 +296,8 @@
         const dorm = G.facLv(t, 'dorm'), lab = 1 + G.facLv(t, 'lab') * 0.3;
         if (plan.focus === 'rest') p.condition = clamp(p.condition + 18 + dorm * 4, 0, 100);
         else {
-          p.condition = clamp(p.condition + 3 + dorm, 0, 100);
-          if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) p.mastery[hid] = Math.min(99, G.mastery(p, hid) + (3 + rng() * 4) * lab); }
+          p.condition = clamp(p.condition + 5 + dorm, 0, 100);
+          if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) { const m0 = G.mastery(p, hid); p.mastery[hid] = Math.min(99, m0 + (3 + rng() * 4) * lab * Math.max(0.15, (100 - m0) / 60)); } }
           else p[plan.focus] = Math.min(99, +(p[plan.focus] + gain).toFixed(1));
         }
         if (t.human && G.overall(p) > before) news.push(`${p.name} 능력치 상승 (종합 ${before} → ${G.overall(p)})`);
@@ -304,6 +311,12 @@
           if (!G.sign(st, t, fa.id)) st.news.push({ week: st.week, text: `${t.name}, 자유계약 ${fa.name}(종합 ${G.overall(fa)}) 영입` });
         }
       }
+    }
+    // 적자 구단: 밀린 주급 때문에 선수 사기(컨디션)가 떨어지고, AI는 가장 비싼 후보를 내보낸다
+    for (const t of st.teams) if (t.budget < 0) {
+      for (const id of t.roster) st.players[id].condition = clamp(st.players[id].condition - 4, 0, 100);
+      if (t.human) news.push(`예산 적자 ${t.budget.toLocaleString()}G: 주급이 밀려 선수 컨디션이 떨어졌습니다`);
+      else if (t.roster.length > ROSTER_MIN) { const bench = G.starters(st, t).map(p => p.id); const ex = t.roster.filter(id => !bench.includes(id)).sort((a, b) => st.players[b].salary - st.players[a].salary)[0]; if (ex) { t.roster = t.roster.filter(id => id !== ex); st.players[ex].teamId = null; delete t.train[ex]; st.news.push({ week: st.week, text: `${t.name}, 재정 문제로 ${st.players[ex].name} 방출` }); } }
     }
     // 자유계약 선수 컨디션 회복
     for (const p of G.freeAgents(st)) p.condition = clamp(p.condition + 10, 0, 100);
@@ -319,27 +332,34 @@
     G.advancePlayoffs(st);
   };
 
-  // ---------- 포스트시즌: 정규 리그 1~4위 → 준결승(1v4, 2v3) → 결승 ----------
+  // ---------- 포스트시즌: 계단식(팀파이트 매니저 방식), 모든 경기 3판 2선승 ----------
+  // 준플레이오프 3위 vs 4위 → 플레이오프 승자 vs 2위 → 결승 승자 vs 1위. 순위가 높을수록 덜 싸우고 블루 진영을 잡는다
   G.isPlayoffWeek = (st, week = st.week) => st.regLen != null && week >= st.regLen;
+  G.PO_NAMES = ['준플레이오프', '플레이오프', '결승'];
+  G.SERIES_BEST = 3;
+  const lastOf = (st, wk, a, b) => st.results.filter(x => x.season === st.season && x.week === wk && x.a === a && x.b === b).pop();
   G.advancePlayoffs = function (st) {
     const R = st.regLen;
     if (st.week === R && st.schedule.length === R) {
       const top = G.standings(st).slice(0, 4).map(t => t.id);
       if (top.length < 4) { st.seasonOver = true; return; }
-      st.schedule.push([[top[0], top[3]], [top[1], top[2]]]);
-      st.news.push({ week: st.week, text: `정규 리그 종료 · 준결승 ${top.map(id => G.team(st, id).name).join(', ')}` });
-    } else if (st.week === R + 1 && st.schedule.length === R + 1) {
-      const w = st.schedule[R].map(([a, b]) => { const r = st.results.filter(x => x.season === st.season && x.week === R && x.a === a && x.b === b).pop(); return r ? r.winner : a; });
-      st.schedule.push([[w[0], w[1]]]);
-      st.news.push({ week: st.week, text: `결승: ${G.team(st, w[0]).name} vs ${G.team(st, w[1]).name}` });
-    } else if (st.week >= R + 2) {
-      const [a, b] = st.schedule[R + 1][0];
-      const r = st.results.filter(x => x.season === st.season && x.week === R + 1 && x.a === a && x.b === b).pop();
+      st.seeds = top;
+      st.schedule.push([[top[2], top[3]]]);
+      st.news.push({ week: st.week, text: `정규 리그 종료 · 1위 ${G.team(st, top[0]).name} 결승 직행, 2위 ${G.team(st, top[1]).name} 플레이오프 직행` });
+    } else if ((st.week === R + 1 || st.week === R + 2) && st.schedule.length === st.week) {
+      const [a, b] = st.schedule[st.week - 1][0], r = lastOf(st, st.week - 1, a, b), w = r ? r.winner : a;
+      const seed = st.seeds[st.week === R + 1 ? 1 : 0];
+      st.schedule.push([[seed, w]]);
+      st.news.push({ week: st.week, text: `${G.PO_NAMES[st.week - R]}: ${G.team(st, seed).name} vs ${G.team(st, w).name}` });
+    } else if (st.week >= R + 3) {
+      const [a, b] = st.schedule[R + 2][0];
+      const r = lastOf(st, R + 2, a, b);
       if (r && !st.seasonOver) {
         const champ = G.team(st, r.winner), runner = G.team(st, r.winner === a ? b : a);
         champ.budget += 2000 + (G.sponsorOf(champ).champ || 0); runner.budget += 800;
+        const reg = G.team(st, st.seeds[0]); reg.budget += 600; // 정규 리그 1위 상금
         st.honors = st.honors || [];
-        st.honors.push({ season: st.season, champ: champ.id, champName: champ.name, runner: runner.id, runnerName: runner.name, mvp: r.mvp, regTop: G.standings(st)[0].id });
+        st.honors.push({ season: st.season, champ: champ.id, champName: champ.name, runner: runner.id, runnerName: runner.name, mvp: r.mvp, regTop: st.seeds[0], series: r.series });
         st.news.push({ week: st.week, text: `${champ.name} 시즌 ${st.season} 우승! 상금 2,000G` });
       }
       st.seasonOver = true;
@@ -515,6 +535,8 @@
     st.lastPatch = { season: st.season + 1, week: 0, items: patchNotes.items || [] };
     offseason(st);
     st.season++; st.week = 0; st.seasonOver = false;
+    for (const p of Object.values(st.players)) p.condition = Math.max(p.condition, 85); // 비시즌 휴식
+    st.news = []; // 지난 시즌 소식은 비운다(개막 화면에 섞이지 않게)
     G.trimResults(st);
     for (const t of st.teams) { t.w = 0; t.l = 0; t.kd = 0; t.towers = 0; }
     for (const p of Object.values(st.players)) {
@@ -533,15 +555,25 @@
   };
 
   // 이번 주 경기 전부 진행 (skipTeamId 구단의 경기는 제외: 혼자 모드에서 직접 밴픽한 경기)
+  // 한 경기(정규) 또는 3판 2선승(플레이오프)을 AI끼리 치른다. 마지막 세트 기록을 돌려준다(r.series = [a 승, b 승])
+  G.playFixture = function (st, ta, tb) {
+    const po = G.isPlayoffWeek(st), need = po ? Math.ceil(G.SERIES_BEST / 2) : 1, wins = [0, 0];
+    let rec = null, set = 0;
+    while (wins[0] < need && wins[1] < need) {
+      const rng = G.weekRng(st, 'auto' + ta.id + tb.id + (set ? 's' + set : ''));
+      const sp = G.autoMatchSpecs(st, ta, tb, rng);
+      const seed = rng() * 1e9 >>> 0;
+      const res = new G.Sim(sp.a, sp.b, seed).run();
+      wins[res.winner]++; set++;
+      rec = G.applyResult(st, ta, tb, res, sp.a, sp.b, seed, po ? { set, series: [...wins] } : null);
+    }
+    return rec;
+  };
   G.playWeek = function (st, skipTeamId) {
     const out = [];
     for (const [a, b] of G.thisWeekMatches(st)) {
       if (skipTeamId && (a === skipTeamId || b === skipTeamId)) continue;
-      const ta = G.team(st, a), tb = G.team(st, b), rng = G.weekRng(st, 'auto' + a + b);
-      const sp = G.autoMatchSpecs(st, ta, tb, rng);
-      const seed = rng() * 1e9 >>> 0;
-      const res = new G.Sim(sp.a, sp.b, seed).run();
-      out.push(G.applyResult(st, ta, tb, res, sp.a, sp.b, seed));
+      out.push(G.playFixture(st, G.team(st, a), G.team(st, b)));
     }
     return out;
   };

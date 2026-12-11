@@ -78,11 +78,13 @@
 
   // ---- 전술 ----
   G.TACTICS = {
-    balanced: { label: '균형',  desc: '무난하게 싸우고 밀어냅니다.', retreat: 0, aggro: 0, siege: 0, dive: false, kite: false, focus: 0 },
-    dive:     { label: '돌격',  desc: '체력이 낮은 적을 포탑 밑까지 쫓고, 늦게 후퇴합니다.', retreat: -0.06, aggro: 90, siege: -10, dive: true, kite: false, focus: 20 },
-    poke:     { label: '포킹',  desc: '원거리 견제 위주. 일찍 빠지고 근접 적과 거리를 둡니다.', retreat: 0.08, aggro: 40, siege: 0, dive: false, kite: true, focus: 0 },
-    siege:    { label: '운영',  desc: '미니언과 함께 움직이며 포탑을 우선 공략합니다.', retreat: 0.03, aggro: -40, siege: 45, dive: false, kite: false, focus: 0 },
+    balanced: { label: '균형',  desc: '무난하게 싸우고 밀어냅니다. 크게 유리한 상대도, 불리한 상대도 없습니다.', retreat: 0, aggro: 0, siege: 25, dive: false, kite: false, focus: 0 },
+    dive:     { label: '돌격',  desc: '빠르게 파고들어 후열과 도망치는 적을 노립니다. 거리를 벌리려는 견제형 팀에 강하고, 포탑을 끼고 받아치는 팀에는 약합니다.', retreat: 0.02, aggro: 20, siege: -10, dive: false, kite: false, focus: 20, back: 30, haste: 0.1 },
+    poke:     { label: '포킹',  desc: '원거리 견제 위주로 거리를 둡니다. 느리게 밀고 들어오는 팀에 강하고, 한꺼번에 파고드는 팀에는 약합니다.', retreat: 0.05, aggro: 40, siege: 0, dive: false, kite: true, focus: 0 },
+    siege:    { label: '운영',  desc: '미니언과 함께 밀고, 붙으면 포탑 쪽으로 물러나 받아칩니다. 파고드는 팀에 강하고, 멀리서 깎는 팀에는 약합니다.', retreat: 0.03, aggro: -40, siege: 45, dive: false, kite: false, focus: 0 },
   };
+  // 전술 상성(조합 이론의 돌진 > 견제 > 받아치기 > 돌진): 유리한 쪽이 교전에서 얻는 이점
+  G.TAC_EDGE = { dive: 'poke', poke: 'siege', siege: 'dive' };
 
   // ---- 선수 특성 (경기·성장에 영향) ----
   G.TRAITS = {

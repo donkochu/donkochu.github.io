@@ -102,6 +102,7 @@
     step() {
       if (this.ended) return;
       this.tick++;
+      if (this.tick % 300 === 0) (this.goldLog = this.goldLog || []).push(Math.round(this.heroes.reduce((a, h) => a + (h.team ? -h.st.gold : h.st.gold), 0))); // 30초마다 골드 차(블루 기준)
       while (this.pendingTactics.length && this.pendingTactics[0].tick <= this.tick) { const c = this.pendingTactics.shift(); this.applyTactic(c.team, c.tactic); }
       if ((this.tick - 30) % WAVE_EVERY === 0 && this.tick >= 30) this.spawnWave();
       for (const u of this.units) {
@@ -176,7 +177,7 @@
       if (src && src.type === 'hero' && dst.type === 'hero' && G.COUNTER) amount *= 1 + (G.COUNTER_K || 0) * (G.COUNTER[src.def.id]?.[dst.def.id] || 0);
       if (src && src.syn) amount *= src.syn;
       if (this.hasTrait(dst, 'sturdy')) amount *= 0.95;
-      if (src && src.type === 'hero' && dst.type === 'hero') amount *= G.TUNE.heroDmg;
+      if (src && src.type === 'hero' && dst.type === 'hero') { amount *= G.TUNE.heroDmg; const ts = this.teams[src.team].spec.tactic, td = this.teams[dst.team].spec.tactic; if (G.TAC_EDGE[ts] === td) amount *= 1 + (G.TUNE.tacEdge ?? 0.12); }
       let dmg = amount * 100 / (100 + dst.armor);
       if (dst.shield > 0) { const a = Math.min(dst.shield, dmg); dst.shield -= a; dmg -= a; }
       dst.hp -= dmg;
@@ -226,11 +227,18 @@
         if (!killer && assists.length) killer = assists.reduce((a, b) => (dst.hitBy[a.id] > dst.hitBy[b.id] ? a : b));
         dst.hitBy = {};
         const kt = 1 - dst.team;
+        if (!this.firstBlood) this.firstBlood = { team: kt, t: this.tick };
         this.teams[kt].kills++;
-        if (killer) { killer.st.k++; this.giveGold(killer, 300); killer.multi = this.tick - (killer.lastKillT ?? -999) <= 100 ? (killer.multi || 1) + 1 : 1; killer.lastKillT = this.tick; }
+        // 현상금(MOBA 처치 보상 규칙 참고): 연속 처치 중인 적을 잡으면 더 받고, 연속으로 죽는 적을 잡으면 덜 받는다
+        const ks = dst.streak || 0, ds = dst.dstreak || 0;
+        const bounty = ks >= 2 ? [450, 600, 700, 800, 900, 1000][Math.min(ks - 2, 5)] : ds >= 1 ? [274, 220, 176, 140, 112, 100][Math.min(ds - 1, 5)] : 300;
+        if (ks >= 3) this.feed.push({ t: this.tick, team: kt, text: `${dst.player.name} 연속 처치 저지 (현상금 ${bounty}G)`, big: true });
+        dst.streak = 0; dst.dstreak = ds + 1;
+        if (killer) { killer.streak = (killer.streak || 0) + 1; killer.dstreak = 0; }
+        if (killer) { killer.st.k++; this.giveGold(killer, bounty); killer.multi = this.tick - (killer.lastKillT ?? -999) <= 100 ? (killer.multi || 1) + 1 : 1; killer.lastKillT = this.tick; }
         const ace = this.heroes.every(o => o.team !== dst.team || o.dead);
         this.events.push({ k: 'kill', team: kt, x: dst.x, y: dst.y, killer: killer ? killer.def.id : null, victim: dst.def.id, kname: killer ? killer.player.name : '', vname: dst.player.name, multi: killer ? killer.multi : 1, first: this.teams[0].kills + this.teams[1].kills === 1, ace });
-        for (const a of assists) if (a !== killer) { a.st.a++; this.giveGold(a, 120); }
+        for (const a of assists) if (a !== killer) { a.st.a++; this.giveGold(a, Math.round(120 * bounty / 300)); }
         this.feed.push({ t: this.tick, team: kt, text: `${killer ? killer.player.name + '(' + killer.def.name + ')' : '처형'} ▶ ${dst.player.name}(${dst.def.name})` });
         this.fx.push({ kind: 'death', x: dst.x, y: dst.y, ttl: 20, team: dst.team });
       } else if (dst.type === 'minion') {
@@ -386,10 +394,16 @@
         return;
       }
 
+      // 운영: 적 영웅이 몰려오면 포탑 쪽으로 한 걸음씩 물러나며 받아친다
+      if (tac.peel) {
+        const near = this.heroes.filter(e => !e.dead && e.team !== h.team && dist(e, h) < 140).length;
+        const tw = this.units.find(s => s.type === 'struct' && s.alive && s.team === h.team && dir * (h.x - s.x) > 0 && Math.abs(h.x - s.x) < 260);
+        if (near >= 2 && tw && Math.abs(h.x - tw.x) > 60 && h.atkT > 0) { this.moveToward(h, h.x - dir * 25, h.homeY); this.separate(h); return; }
+      }
       // 포탑 사거리 안에서 위험하면 빠져나오기 (돌격 전술 + 막타 각 제외)
       if (!this.safeAt(h.team, h.x, h.y)) {
         const tg = h.target;
-        const finishing = tac.dive && tg && tg.type === 'hero' && !tg.dead && tg.hp / tg.maxHp < 0.35;
+        const finishing = tac.dive && tg && tg.type === 'hero' && !tg.dead && tg.hp / tg.maxHp < 0.3 && pct > 0.5;
         const pushing = this.adv(h.team) >= 2 && h.hp / h.maxHp > 0.45;
         if (!finishing && !pushing) { this.moveToward(h, h.x - dir * 30, h.y); this.separate(h); return; }
       }
@@ -401,15 +415,22 @@
         const d = dist(h, t);
         // 포킹: 근접 적이 붙으면 뒤로
         if (tac.kite && h.range > 80) {
-          const melee = this.heroes.find(e => !e.dead && e.team !== h.team && e.range < 80 && dist(e, h) < 85);
-          if (melee && h.atkT > 0) { this.moveToward(h, h.x - dir * 30, h.homeY); this.separate(h); return; }
+          const melee = this.heroes.find(e => !e.dead && e.team !== h.team && e.range < 80 && e.target === h && dist(e, h) < 85);
+          if (melee && h.atkT > 0) { const sp = h.spd; h.spd = sp * ((tac.kiteK ?? 0.5) * (this.teams[melee.team].tactic.haste ? 0.4 : 1) + p.mech * 0.002); this.moveToward(h, h.x - dir * 30, h.homeY); h.spd = sp; this.separate(h); return; } // 공격 사이 뒷걸음(느리게)
         }
         if (d <= h.range + (t.r || 0)) { this.tryAttack(h, t); this.separate(h); }
         else {
           // 위험 지역으로는 들어가지 않음
           const nx = h.x + (t.x - h.x) / d * h.spd, ny = h.y + (t.y - h.y) / d * h.spd;
-          const finishing = tac.dive && t.type === 'hero' && t.hp / t.maxHp < 0.4;
-          if (this.safeAt(h.team, nx, ny) || finishing || (this.adv(h.team) >= 2 && t.type === 'struct')) this.moveToward(h, t.x, t.type === 'struct' ? t.y + (h.homeY - MAP.CY) * 0.6 : t.y + (h.homeY - MAP.CY) * 0.35, h.range * 0.85);
+          const finishing = tac.dive && t.type === 'hero' && t.hp / t.maxHp < 0.35 && (pct > 0.5 || this.safeAt(h.team, t.x, t.y));
+          // 돌격: 아군 둘 이상이 곁에 있을 때만 영웅에게 파고든다(한 명씩 끌려가 잘리지 않게)
+          const alone = tac.group && t.type === 'hero' && !finishing && this.heroes.filter(a => a !== h && !a.dead && a.team === h.team && dist(a, h) < 160).length < 2;
+          if (alone) { this.advance(h); }
+          else if (this.safeAt(h.team, nx, ny) || finishing || (this.adv(h.team) >= 2 && t.type === 'struct')) {
+            const sp = h.spd; if (tac.haste && t.type === 'hero') h.spd = sp * (1 + tac.haste);
+            this.moveToward(h, t.x, t.type === 'struct' ? t.y + (h.homeY - MAP.CY) * 0.6 : t.y + (h.homeY - MAP.CY) * 0.35, h.range * 0.85);
+            h.spd = sp;
+          }
           else { h.target = null; }
         }
       } else {
@@ -451,6 +472,8 @@
           const focus = this.heroes.filter(a => a !== h && !a.dead && a.team === h.team && a.target === e).length;
           s = 100 - d * 0.12 + (1 - e.hp / e.maxHp) * (30 + p.sense * 0.5) + focus * (p.team * 0.25 + tac.focus);
           if (h.def.role === 'ASSASSIN' && !e.role.front) s += 35;
+          if (tac.back && !e.role.front && (h.def.role === 'ASSASSIN' || h.def.role === 'FIGHTER')) s += tac.back;
+          if (tac.dive && e.retreating) s += 25; // 돌격: 빠지는 적을 끝까지 쫓는다
           if (h.role.front === false && e.role.front && d > h.range) s -= 15;
         } else if (e.type === 'minion') {
           if (d > h.range + 90) continue;
@@ -603,7 +626,7 @@
 
     result() {
       return {
-        winner: this.winner, reason: this.endReason, ticks: this.tick, tacticLog: this.tacticLog,
+        winner: this.winner, reason: this.endReason, ticks: this.tick, tacticLog: this.tacticLog, firstBlood: this.firstBlood, goldLog: this.goldLog,
         teams: this.teams.map(t => ({ name: t.spec.name, kills: t.kills, towers: t.towers })),
         heroes: this.heroes.map(h => ({
           team: h.team, heroId: h.def.id, playerId: h.player.id, player: h.player.name,

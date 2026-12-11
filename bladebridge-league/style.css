@@ -478,3 +478,7 @@ select option { background: var(--panel); color: var(--text); }
 @keyframes confFall { to { transform: translateY(105vh) rotate(360deg); } }
 @keyframes trophyBob { to { transform: translateY(-6px); } }
 @keyframes celIn { from { transform: scale(0.6); opacity: 0; } }
+.rs-body { grid-template-columns: 1.1fr 1.2fr 1fr; }
+.rs-notes h3 { margin-top: 10px; } .rs-notes p { margin: 6px 0; line-height: 1.6; }
+.rs-set { font-size: 14px; color: var(--text); letter-spacing: 1px; margin-top: 2px; text-shadow: none; }
+.dhead .d-leave { float: left; margin-right: 10px; font-size: 11px; padding: 4px 10px 6px; }
