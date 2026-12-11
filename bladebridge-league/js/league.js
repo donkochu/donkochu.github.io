@@ -229,6 +229,7 @@
     for (const h of res.heroes) {
       const p = st.players[h.playerId]; if (!p) continue;
       p.season.games++; p.season.k += h.k; p.season.d += h.d; p.season.a += h.a;
+      const hr = (p.season.h = p.season.h || {})[h.heroId] || (p.season.h[h.heroId] = [0, 0]); hr[0]++; if (h.team === res.winner) hr[1]++;
       const own = G.team(st, p.teamId);
       p.mastery[h.heroId] = Math.min(99, G.mastery(p, h.heroId) + 1.5 * (1 + (own ? G.facLv(own, 'lab') : 0) * 0.3));
       const led = res.heroes.some(o => o !== h && o.team === h.team && (st.players[o.playerId]?.traits || []).includes('leader'));
@@ -348,6 +349,32 @@
     const fee = G.signFee(p);
     if (team.budget < fee) return '예산이 부족합니다.';
     team.budget -= fee; p.teamId = team.id; team.roster.push(pid); p.contract = 2;
+    return null;
+  };
+  // 다른 구단 선수 이적: 이적료는 판매 구단으로. 계약이 많이 남을수록, 어릴수록 비쌈
+  G.transferFee = (p, st) => { const t = st && p.teamId && G.team(st, p.teamId), starter = t && t.roster.indexOf(p.id) < 5 && t.roster.indexOf(p.id) >= 0;
+    return Math.round(G.signFee(p) * (2.5 + 0.5 * (p.contract ?? 2)) * (p.age <= 21 ? 1.2 : 1) * (starter ? 1.3 : 1) / 10) * 10; };
+  G.transferBlock = function (st, buyer, p) { // 거절 사유, 없으면 null
+    const seller = G.team(st, p.teamId);
+    if (!seller) return '소속팀이 없는 선수입니다. 자유계약 목록에서 영입하세요.';
+    if (seller.id === buyer.id) return '이미 우리 선수입니다.';
+    if (seller.human) return '다른 감독이 운영하는 구단의 선수는 데려올 수 없습니다.';
+    if ((p.traits || []).includes('loyal')) return `${p.name} 선수가 팀을 떠나지 않겠다고 합니다.`;
+    const best = seller.roster.map(id => st.players[id]).sort((a, b) => G.overall(b) - G.overall(a))[0];
+    if (best && best.id === p.id) return `${seller.name}: 팀의 간판 선수라 팔지 않습니다.`;
+    if (seller.roster.length <= ROSTER_MIN) return `${seller.name}: 선수가 ${ROSTER_MIN}명뿐이라 보낼 수 없습니다.`;
+    return null;
+  };
+  G.buyPlayer = function (st, buyer, pid) {
+    const p = st.players[pid]; if (!p) return '없는 선수입니다.';
+    const no = G.transferBlock(st, buyer, p); if (no) return no;
+    if (buyer.roster.length >= ROSTER_MAX) return `로스터는 최대 ${ROSTER_MAX}명입니다.`;
+    const fee = G.transferFee(p, st); if (buyer.budget < fee) return '예산이 부족합니다.';
+    const seller = G.team(st, p.teamId);
+    buyer.budget -= fee; seller.budget += fee;
+    seller.roster = seller.roster.filter(id => id !== pid); if (seller.train) delete seller.train[pid];
+    p.teamId = buyer.id; buyer.roster.push(pid); p.contract = 2;
+    st.news.push({ week: st.week, text: `${buyer.name}, ${seller.name}에서 ${p.name} 영입 (이적료 ${fee.toLocaleString()}G)` });
     return null;
   };
   // 재계약: 계약금(주급 3주치)을 내고 2시즌 연장. 시즌 종료 후 다음 시즌 시작 전까지 가능
@@ -477,6 +504,7 @@
     G.trimResults(st);
     for (const t of st.teams) { t.w = 0; t.l = 0; t.kd = 0; t.towers = 0; }
     for (const p of Object.values(st.players)) {
+      { const c = p.career = p.career || { seasons: 0, games: 0, k: 0, d: 0, a: 0, mvp: 0 }; if (p.season.games) { c.seasons++; for (const k of ['games', 'k', 'd', 'a', 'mvp']) c[k] += p.season[k]; } }
       p.age++; p.season = { games: 0, k: 0, d: 0, a: 0, mvp: 0 };
       if (p.age >= 27) for (const k of ['mech', 'sense', 'team']) p[k] = Math.max(20, +(p[k] - ((p.traits || []).includes('veteran') ? 0.75 : 1.5)).toFixed(1));
       p.salary = G.salaryOf(p);

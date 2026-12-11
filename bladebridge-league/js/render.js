@@ -5,7 +5,7 @@
   G.ROLE_COLOR = ROLE_COLOR;
   const PX = 2, PAD = 20;
   G.PIXEL_FONT = '"Galmuri11", "Galmuri9", monospace';
-  G.SETTINGS = G.SETTINGS || { speed: 2, shake: true, flash: true, nums: true, names: true };
+  G.SETTINGS = G.SETTINGS || { speed: 2, shake: true, flash: true, nums: true, names: true, sound: true, vol: 0.6 };
   const SET = () => G.SETTINGS;
 
   // ---------- 영웅 초상화 ----------
@@ -227,12 +227,12 @@
     }
   }
   function consume(F, sim, colors, now) {
-    const evs = sim.events.splice(0);
+    const evs = sim.events.splice(0), snd = F.sfx && G.SFX ? G.SFX.play : () => {};
     for (const e of evs) {
       const bx = e.x / PX, by = (e.y + PAD) / PX;
       if (e.k === 'dmg') {
         if (SET().nums) F.nums.push({ x: e.x, y: e.y - 18, v: e.v, col: e.v >= 180 ? '#ffd34d' : '#ffffff', born: now, big: e.v >= 180 });
-        burst(F, bx, by - 4, '#fff6d8', 3, 0.8, 220);
+        burst(F, bx, by - 4, '#fff6d8', 3, 0.8, 220); snd(e.v >= 180 ? 'crit' : 'hit');
       } else if (e.k === 'kill') {
         burst(F, bx, by - 4, colors[1 - e.team], 18, 1.4, 700); burst(F, bx, by - 4, '#ffffff', 8, 1, 400);
         F.ghosts = F.ghosts || []; F.ghosts.push({ id: e.victim, x: bx, y: by, flip: e.team === 0, born: now });
@@ -245,6 +245,7 @@
         else if (e.first) txt = '첫 킬';
         if (txt) F.banners.push({ txt, sub, col: colors[e.team], born: now, dur: 1700 });
         if (e.ace) F.slowUntil = now + 900;
+        snd(e.ace || e.multi >= 2 ? 'multi' : 'kill');
       } else if (e.k === 'struct') {
         const big = e.kind === 'core';
         burst(F, bx, by - 10, '#8a7d6c', big ? 60 : 34, big ? 2.4 : 1.7, big ? 1400 : 900);
@@ -252,10 +253,10 @@
         if (SET().shake) F.shake = Math.max(F.shake, big ? 12 : 7);
         if (SET().flash) F.flash = big ? 1 : 0.35;
         if (big) F.slowUntil = now + 1600;
-        F.focus = { x: bx, until: now + (big ? 2400 : 1200) };
+        F.focus = { x: bx, until: now + (big ? 2400 : 1200) }; snd(big ? 'core' : 'tower');
         F.banners.push({ txt: big ? '코어 파괴' : e.kind === 'inner' ? '2차 포탑 파괴' : '1차 포탑 파괴', sub: sim.teams[e.team].spec.name, col: colors[e.team], born: now, dur: big ? 2600 : 1500 });
       } else if (e.k === 'skill') {
-        burst(F, bx, by - 6, colors[e.team], 6, 0.7, 300);
+        burst(F, bx, by - 6, colors[e.team], 6, 0.7, 300); snd('skill');
       }
     }
   }
