@@ -37,6 +37,7 @@
       if (!p.traits.includes(k)) p.traits.push(k);
     }
     p.salary = G.salaryOf(p);
+    p.contract = ri(rng, 1, 3); // 남은 계약 시즌 수
     return p;
   }
   G.salaryOf = p => {
@@ -84,6 +85,7 @@
     }
     for (let i = 0; i < 16; i++) { const p = makePlayer(rng, usedN, ri(rng, 38, 62)); st.players[p.id] = p; }
     st.schedule = roundRobin(st.teams.map(t => t.id)); st.regLen = st.schedule.length;
+    dealSponsors(st);
     st.news.push({ week: 0, text: `시즌 ${st.season} 개막 · ${st.teams.length}개 구단 · ${st.schedule.length}주` });
     return st;
   };
@@ -91,7 +93,7 @@
   G.team = (st, id) => st.teams.find(t => t.id === id);
   // 온라인 모드에서는 G.myTeamId(로그인한 사람의 구단)를 우선한다
   G.humanTeam = st => (G.myTeamId && st.teams.find(t => t.id === G.myTeamId)) || st.teams.find(t => t.human);
-  G.freeAgents = st => Object.values(st.players).filter(p => !p.teamId);
+  G.freeAgents = st => Object.values(st.players).filter(p => !p.teamId && !p.retired);
   G.weekRng = (st, salt) => G.makeRng((st.seed ^ G.hashStr(`${st.season}-${st.week}-${salt}`)) >>> 0);
 
   // 출전 선수 5명: 로스터 앞 5명(사람), AI는 능력·컨디션순
@@ -221,7 +223,7 @@
       ta.kd += res.teams[0].kills - res.teams[1].kills; tb.kd += res.teams[1].kills - res.teams[0].kills;
       ta.towers += res.teams[0].towers; tb.towers += res.teams[1].towers;
     }
-    win.budget += 500; lose.budget += 200;
+    win.budget += 500 + (G.sponsorOf(win).win || 0); lose.budget += 200;
     // MVP: 승리팀에서 (K*3 + A*1.5 - D*1.5 + 딜/1000)
     let mvp = null, ms = -1e9;
     for (const h of res.heroes) {
@@ -265,7 +267,8 @@
     for (const t of st.teams) {
       // 재정
       const pay = t.roster.reduce((a, id) => a + st.players[id].salary, 0);
-      t.budget += 300 - pay; // 스폰서 300
+      if (!t.sponsor && t.offers) t.sponsor = t.offers[0]; // 고르지 않으면 안정형
+      t.budget += G.sponsorOf(t).weekly - pay;
       // AI 훈련 계획
       if (!t.human) for (const id of t.roster) {
         const p = st.players[id];
@@ -325,7 +328,7 @@
       const r = st.results.filter(x => x.season === st.season && x.week === R + 1 && x.a === a && x.b === b).pop();
       if (r && !st.seasonOver) {
         const champ = G.team(st, r.winner), runner = G.team(st, r.winner === a ? b : a);
-        champ.budget += 2000; runner.budget += 800;
+        champ.budget += 2000 + (G.sponsorOf(champ).champ || 0); runner.budget += 800;
         st.honors = st.honors || [];
         st.honors.push({ season: st.season, champ: champ.id, champName: champ.name, runner: runner.id, runnerName: runner.name, mvp: r.mvp, regTop: G.standings(st)[0].id });
         st.news.push({ week: st.week, text: `${champ.name} 시즌 ${st.season} 우승! 상금 2,000G` });
@@ -340,9 +343,41 @@
     if (team.roster.length >= ROSTER_MAX) return `로스터는 최대 ${ROSTER_MAX}명입니다.`;
     const fee = G.signFee(p);
     if (team.budget < fee) return '예산이 부족합니다.';
-    team.budget -= fee; p.teamId = team.id; team.roster.push(pid);
+    team.budget -= fee; p.teamId = team.id; team.roster.push(pid); p.contract = 2;
     return null;
   };
+  // 재계약: 계약금(주급 3주치)을 내고 2시즌 연장. 시즌 종료 후 다음 시즌 시작 전까지 가능
+  G.resignFee = p => p.salary * 3;
+  G.resign = function (st, team, pid) {
+    const p = st.players[pid];
+    if (!p || p.teamId !== team.id) return '우리 선수가 아닙니다.';
+    if ((p.contract ?? 2) > 1) return '아직 계약이 남아 있습니다.';
+    const fee = G.resignFee(p);
+    if (team.budget < fee) return '예산이 부족합니다.';
+    team.budget -= fee; p.contract = (p.contract ?? 1) + 2;
+    return null;
+  };
+
+  // ---------- 스폰서 ----------
+  const BRANDS = ['번개라면', '청춘에너지', '바람통신', '달빛가구', '꿀잠침대', '다람쥐마트', '별빛안경', '구름택시', '파도수산', '햇살우유', '참새방앗간', '모래시계'];
+  G.sponsorOffers = function (rng) {
+    const pick = () => BRANDS[Math.floor(rng() * BRANDS.length)];
+    const a = pick(); let b = pick(); while (b === a) b = pick(); let c = pick(); while (c === a || c === b) c = pick();
+    return [
+      { name: a, kind: '안정형', weekly: 320 + ri(rng, 0, 4) * 10, win: 0, champ: 0 },
+      { name: b, kind: '성과형', weekly: 160 + ri(rng, 0, 4) * 10, win: 280 + ri(rng, 0, 4) * 10, champ: 0 },
+      { name: c, kind: '우승 도전형', weekly: 220, win: 60, champ: 3000 + ri(rng, 0, 4) * 250 },
+    ];
+  };
+  G.sponsorOf = t => t.sponsor || { name: '기본 후원', weekly: 300, win: 0, champ: 0 };
+  function dealSponsors(st) {
+    for (const t of st.teams) {
+      const rng = G.weekRng(st, 'sponsor' + t.id);
+      t.offers = G.sponsorOffers(rng);
+      t.sponsor = t.human ? null : t.offers[Math.floor(rng() * 3)];
+    }
+  }
+  G.dealSponsors = dealSponsors;
   G.release = function (st, team, pid) {
     if (team.roster.length <= ROSTER_MIN) return `로스터는 최소 ${ROSTER_MIN}명이어야 합니다.`;
     team.roster = team.roster.filter(id => id !== pid); st.players[pid].teamId = null; delete team.train[pid];
@@ -379,9 +414,44 @@
     return notes;
   };
 
+  // 비시즌: 계약 만료로 떠나는 선수, 은퇴, 빈자리 긴급 영입
+  function offseason(st) {
+    const rng = G.weekRng(st, 'offseason'), news = [];
+    for (const t of st.teams) {
+      const avg = t.roster.reduce((a, id) => a + G.overall(st.players[id]), 0) / Math.max(1, t.roster.length);
+      for (const id of [...t.roster]) {
+        const p = st.players[id];
+        p.contract = (p.contract ?? 2) - 1;
+        if (p.contract > 0) continue;
+        if (!t.human && (G.overall(p) >= avg - 2 || p.age < 23) && rng() < 0.85) { p.contract = 2; continue; }
+        t.roster = t.roster.filter(x => x !== id); p.teamId = null; delete t.train[id]; p.contract = 0;
+        news.push(`${t.name}의 ${p.name}, 계약 만료로 자유계약 시장행`);
+      }
+    }
+    for (const p of Object.values(st.players)) {
+      if (p.retired || p.age < 29) continue;
+      const pr = Math.min(0.9, (p.age - 28) * 0.18 + (G.overall(p) < 45 ? 0.15 : 0));
+      if (rng() >= pr) continue;
+      const t = p.teamId && G.team(st, p.teamId);
+      if (t) { t.roster = t.roster.filter(x => x !== p.id); delete t.train[p.id]; }
+      p.retired = true; p.retiredSeason = st.season; p.teamId = null;
+      if (t && (t.human || G.overall(p) >= 58)) news.push(`${p.name}(${p.age}세${t ? ', ' + t.name : ''}) 은퇴`);
+    }
+    for (const t of st.teams) {
+      while (t.roster.length < ROSTER_MIN) {
+        const fa = G.freeAgents(st).sort((a, b) => G.overall(b) - G.overall(a));
+        const p = fa.find(x => G.signFee(x) <= t.budget) || fa.sort((a, b) => a.salary - b.salary)[0];
+        if (!p) break;
+        t.budget -= Math.min(t.budget, G.signFee(p)); p.teamId = t.id; t.roster.push(p.id); p.contract = 2;
+        news.push(`${t.name}, 빈자리에 ${p.name} 긴급 영입`);
+      }
+    }
+    st.offseasonNews = news;
+  }
   G.newSeason = function (st) {
     const patchNotes = G.makePatch(st);
     st.lastPatch = { season: st.season + 1, week: 0, items: patchNotes.items || [] };
+    offseason(st);
     st.season++; st.week = 0; st.seasonOver = false;
     G.trimResults(st);
     for (const t of st.teams) { t.w = 0; t.l = 0; t.kd = 0; t.towers = 0; }
@@ -394,6 +464,8 @@
     for (let i = 0; i < 8; i++) { const p = makePlayer(rng, used, ri(rng, 36, 58)); p.age = ri(rng, 17, 19); p.potential = Math.min(99, p.potential + 10); st.players[p.id] = p; }
     st.schedule = roundRobin(st.teams.map(t => t.id).sort(() => rng() - 0.5)); st.regLen = st.schedule.length;
     st.news.push({ week: 0, text: `시즌 ${st.season} 개막 · 신인 8명 FA 시장 등장` });
+    for (const text of st.offseasonNews || []) st.news.push({ week: 0, text });
+    dealSponsors(st);
     st.news.push({ week: 0, text: patchNotes.length ? `시즌 개막 패치: 영웅 ${patchNotes.length}명 조정` : '시즌 개막 패치: 변경 없음' });
   };
 

@@ -266,7 +266,7 @@
       <span class="stat">${crest(t, 24, true)}<b style="color:${t.color}">${esc(t.name)}</b></span>
       <span class="stat">${icon('cal')}시즌 <b>${st.season}</b> · ${st.seasonOver ? '<b>시즌 종료</b>' : G.isPlayoffWeek(st) ? `<b class="gold">${weekLabel(st)}</b>` : `<b>${st.week + 1}</b>/${st.regLen || st.schedule.length}주`}</span>
       <span class="stat">${icon('cup')}<b>${t.w}승 ${t.l}패</b></span>
-      <span class="stat">${icon('coin')}<b class="gold">${t.budget.toLocaleString()}G</b></span>
+      <span class="stat">${icon('coin')}<b class="gold">${t.budget.toLocaleString()}G</b></span>${t.sponsor ? `<span class="stat dim" title="스폰서">${esc(t.sponsor.name)}</span>` : ''}
       ${app.online ? `<span class="stat">온라인 리그 <b>${esc(app.online.id)}</b></span>` : ''}
       <span class="spacer"></span>
       <div class="nav">${Object.entries(tabs).map(([k, v]) => `<button data-tab="${k}" class="${app.tab === k ? 'on' : ''}">${v}</button>`).join('')}<button data-act="sysMenu" class="sysbtn" title="메뉴 (Esc)">≡ 메뉴</button></div>
@@ -285,6 +285,18 @@
   }
 
   const weekLabel = (st, w = st.week) => st.regLen != null && w >= st.regLen ? (w === st.regLen ? '준결승' : '결승') : `${w + 1}주`;
+  function expiringPanel() {
+    const t = human(), ps = t.roster.map(id => app.st.players[id]).filter(p => (p.contract ?? 2) <= 1);
+    if (!ps.length) return '<h3>계약</h3><p class="dim">이번 비시즌에 계약이 끝나는 선수가 없습니다.</p>';
+    return `<h3>계약 만료 예정</h3><p class="dim">재계약하지 않으면 다음 시즌 시작 때 자유계약 시장으로 떠납니다. 29세부터는 은퇴할 수도 있습니다.</p>
+      <div class="expiring">${ps.map(p => `<div class="exp-row">${avatar(p)}<b>${esc(p.name)}</b>${roleBadge(p.role)}<span class="dim">${p.age}세</span>${ovr(G.overall(p))}<span class="gold">주급 ${p.salary}</span><span class="spacer"></span><button class="primary" data-act="resign" data-id="${p.id}">재계약 2시즌 (${G.resignFee(p)}G)</button></div>`).join('')}</div>`;
+  }
+  function sponsorCard() {
+    const t = human(); if (t.sponsor || !t.offers) return '';
+    return `<div class="panel sponsor"><h2>스폰서 계약 <span class="dim" style="font-size:12px">이번 시즌 하나를 고르세요. 고르지 않으면 첫 경기 후 안정형으로 정해집니다</span></h2><div class="offers">${t.offers.map((o, i) => `
+      <button class="offer" data-act="sponsor" data-id="${i}"><span class="dim">${o.kind}</span><b>${esc(o.name)}</b>
+        <span>매주 <b class="gold">${o.weekly}G</b></span>${o.win ? `<span>승리마다 <b class="gold">+${o.win}G</b></span>` : '<span class="dim">승리 보너스 없음</span>'}${o.champ ? `<span>우승하면 <b class="gold">+${o.champ.toLocaleString()}G</b></span>` : ''}</button>`).join('')}</div></div>`;
+  }
   function seasonAwards() {
     const st = app.st, ps = Object.values(st.players).filter(p => p.teamId && p.season && p.season.games > 0);
     if (!ps.length) return '';
@@ -319,7 +331,7 @@
         <div class="faces">${G.starters(st, champ).slice(0, 5).map(p => { const hid = G.topHeroes(p, 1)[0]?.[0]; return hid ? unitPic(G.HERO_BY_ID[hid], 2) : ''; }).join('')}</div></div></div>
         <div class="panel"><h2>시즌 ${st.season} 종료</h2>
         <p>정규 리그 <b>${rank}위</b> (${t.w}승 ${t.l}패)${hon ? ` · 준우승 ${esc(hon.runnerName)}` : ''}</p>
-        ${seasonAwards()}
+        ${seasonAwards()}${expiringPanel()}
         <p class="dim">비시즌: 전원 한 살 추가, 신인 FA 등장, 밸런스 패치.</p>
         <button class="primary" data-act="newSeason">다음 시즌 시작</button></div>` + standingsPanel() + honorsPanel();
     }
@@ -329,7 +341,7 @@
     const lineupOk = t.roster.length >= 5;
     const oppTop = opp ? G.starters(st, opp).map(p => `${esc(p.name)} <span class="dim">(${roleLabel(p.role)} ${G.overall(p)})</span>`).join(', ') : '';
     const news = st.news.slice(-10).reverse();
-    return `<div class="grid2">
+    return sponsorCard() + `<div class="grid2">
       <div class="panel"><h2>${G.isPlayoffWeek(app.st) ? `<span class="gold">${weekLabel(app.st)}</span>` : '이번 주 경기'}</h2>
         ${opp ? `${poster(t, opp)}
         <p class="dim">상대 주전: ${oppTop}</p>
@@ -360,7 +372,7 @@
     const last = st.results.filter(r => r.season === st.season && r.week === st.week - 1);
     const news = st.news.slice(-10).reverse();
     const isOwner = O.owner === G.Online.uid();
-    return `<div class="grid2">
+    return sponsorCard() + `<div class="grid2">
       <div class="panel"><h2>${G.isPlayoffWeek(app.st) ? `<span class="gold">${weekLabel(app.st)}</span>` : '이번 주 경기'}</h2>
         ${opp ? poster(me, opp) : '<p>이번 주는 경기가 없습니다.</p>'}
         <p>${ready}</p>
@@ -408,12 +420,12 @@
       <td><div style="display:flex;align-items:center;gap:8px">${avatar(p)}<div><b>${esc(p.name)}</b>${traitTags(p)}</div></div></td><td>${p.age}</td><td>${roleBadge(p.role)}</td>
       <td>${sbar(p.mech)}</td><td>${sbar(p.sense)}</td><td>${sbar(p.team)}</td>
       <td>${ovr(G.overall(p))}</td><td class="dim">${opts.scout ? '?' : p.potential}</td>
-      <td>${sbar(p.condition)}</td><td class="gold">${p.salary}</td><td>${top}</td>
+      <td>${sbar(p.condition)}</td><td class="gold">${p.salary}</td>${opts.order ? `<td>${(p.contract ?? 2) <= 1 ? '<span class="red">올해까지</span>' : `${p.contract}시즌`}</td>` : ''}<td>${top}</td>
       ${opts.order ? `<td><button data-act="up" data-id="${p.id}" ${i === 0 ? 'disabled' : ''}>▲</button> <button data-act="down" data-id="${p.id}">▼</button> <button class="danger" data-act="release" data-id="${p.id}">방출</button></td>` : ''}
       ${opts.sign ? `<td><button class="primary" data-act="sign" data-id="${p.id}">영입 ${G.signFee(p)}G</button></td>` : ''}
     </tr>`;
   }
-  const playerHead = (extra = '', order = false) => `<tr>${order ? '<th></th>' : ''}<th>선수</th><th>나이</th><th>포지션</th><th>피지컬</th><th>판단력</th><th>팀워크</th><th>종합</th><th>잠재력</th><th>컨디션</th><th>주급</th><th>주력 영웅(숙련)</th>${extra}</tr>`;
+  const playerHead = (extra = '', order = false) => `<tr>${order ? '<th></th>' : ''}<th>선수</th><th>나이</th><th>포지션</th><th>피지컬</th><th>판단력</th><th>팀워크</th><th>종합</th><th>잠재력</th><th>컨디션</th><th>주급</th>${order ? '<th>계약</th>' : ''}<th>주력 영웅(숙련)</th>${extra}</tr>`;
 
   function tabRoster() {
     const t = human(), ps = t.roster.map(id => app.st.players[id]);
@@ -774,6 +786,8 @@
       case 'release': return doAct(st => { const p = st.players[id]; return G.release(st, G.humanTeam(st), id) || `${p.name} 선수를 방출했습니다.`; });
       case 'sign': return doAct(st => { const p = st.players[id]; return G.sign(st, G.humanTeam(st), id) || `${p.name} 선수를 영입했습니다. (−${G.signFee(p)}G)`; });
       case 'replay': return startReplay(+b.dataset.i);
+      case 'resign': return doAct(st => { const p = st.players[id]; return G.resign(st, G.humanTeam(st), id) || `${p.name} 선수와 2시즌 재계약했습니다. (−${G.resignFee(p)}G)`; });
+      case 'sponsor': return doAct(st => { const t = G.humanTeam(st); if (t.sponsor || !t.offers) return; t.sponsor = t.offers[+id]; return `${t.sponsor.name}(${t.sponsor.kind})와 스폰서 계약을 맺었습니다.`; });
       case 'ready': return doAct(st => { const t = G.humanTeam(st); t.readyWeek = t.readyWeek === st.week ? -1 : st.week; });
       case 'advance': return doAct(st => {
         if (st.seasonOver) return '시즌 종료. 홈에서 다음 시즌을 여세요.';

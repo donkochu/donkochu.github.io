@@ -311,3 +311,9 @@ button.big { font-size: 16px; padding: 12px 28px; }
 @keyframes pressblink { 50% { opacity: 0; } }
 .tg input, .warn input { width: auto !important; margin: 3px 0 0 !important; flex: none; }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+/* 스폰서·계약 */
+.sponsor .offers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.offer { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; text-align: left; font-size: 13px; }
+.offer > b { font-size: 18px; margin-bottom: 4px; }
+.expiring { display: grid; gap: 6px; margin-bottom: 14px; }
+.exp-row { display: flex; align-items: center; gap: 10px; background: var(--bg2); padding: 6px 10px 6px 6px; clip-path: var(--cut); }
