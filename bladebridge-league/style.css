@@ -515,3 +515,19 @@ button.primary:disabled { background: var(--panel3); color: var(--dim); box-shad
 .pcard h3 { margin-top: 12px; }
 .resumed { background: var(--bg2); border-left: 4px solid var(--gold, #e8b84a); padding: 6px 10px; margin: 0 0 6px; font-size: 13px; }
 @media (min-width: 1700px) { .wrap { max-width: 1520px; } }
+
+/* 반복 19: 키보드·접근성 */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+button:focus-visible, [role="button"]:focus-visible, .hero:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 0 5px var(--ink) !important; }
+a.pname:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+a.pname { text-decoration: underline; text-decoration-color: rgba(255,255,255,0.25); text-underline-offset: 3px; }
+.tac input { display: block; position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.tac { position: relative; }
+.tac:has(input:focus-visible) { box-shadow: inset 0 0 0 3px var(--accent); }
+.toast { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 80; max-width: min(760px, 92vw); padding: 10px 16px; background: var(--panel2); color: var(--text); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--accent), 0 6px 0 rgba(0,0,0,0.4); clip-path: var(--cut); animation: flashIn 0.3s steps(3) 1; pointer-events: none; }
+.armed { box-shadow: inset 0 0 0 3px var(--gold) !important; }
+.arm-tip { display: block; font-size: 11px; color: var(--gold); margin-top: 2px; }
+.hero .rk { position: absolute; bottom: 4px; left: 6px; font-size: 11px; color: var(--rc); text-shadow: 1px 1px 0 var(--ink); }
+.trait.bad::before { content: '▼'; margin-right: 2px; }
+.res-win { color: var(--green); font-size: 11px; margin: 0 3px; }
