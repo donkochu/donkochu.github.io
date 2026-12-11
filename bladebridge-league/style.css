@@ -491,3 +491,6 @@ select option { background: var(--panel); color: var(--text); }
 .us-tag { font-size: 11px; background: var(--accent); color: var(--ink); padding: 1px 6px 2px; margin: 0 8px; text-shadow: none; vertical-align: middle; }
 button.primary:disabled { background: var(--panel3); color: var(--dim); box-shadow: none; }
 .ctl .legend { font-size: 11px; align-self: center; margin-left: 8px; }
+.wday{display:grid;gap:3px;font-size:13px;margin:4px 0 10px}
+.draft .side h3, .match .tn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1400px) { .top { gap: 10px; } .top .brand { font-size: 18px; } .nav button { padding: 0 9px; } .top .stat.dim { display: none; } }

@@ -239,7 +239,7 @@
       p.season.games++; p.season.k += h.k; p.season.d += h.d; p.season.a += h.a;
       const hr = (p.season.h = p.season.h || {})[h.heroId] || (p.season.h[h.heroId] = [0, 0]); hr[0]++; if (h.team === res.winner) hr[1]++;
       const own = G.team(st, p.teamId);
-      { const m0 = G.mastery(p, h.heroId); p.mastery[h.heroId] = Math.min(99, m0 + 1.5 * (1 + (own ? G.facLv(own, 'lab') : 0) * 0.3) * Math.max(0.15, (100 - m0) / 60)); } // 높을수록 덜 오름
+      { const m0 = G.mastery(p, h.heroId); p.mastery[h.heroId] = Math.min(99, m0 + 1.5 * (1 + (own ? G.facLv(own, 'lab') : 0) * 0.3) * Math.max(0.03, (100 - m0) / 60)); } // 높을수록 덜 오름
       const led = res.heroes.some(o => o !== h && o.team === h.team && (st.players[o.playerId]?.traits || []).includes('leader'));
       p.condition = clamp(p.condition - ((p.traits || []).includes('steady') ? 3 : 6) + (led ? 2 : 0), 0, 100);
       if (h.team === res.winner) { const s = h.k * 3 + h.a * 1.5 - h.d * 1.5 + h.dmg / 1000; if (s > ms) { ms = s; mvp = h; } }
@@ -299,9 +299,10 @@
         if (plan.focus === 'rest') p.condition = clamp(p.condition + 18 + dorm * 4, 0, 100);
         else {
           p.condition = clamp(p.condition + 5 + dorm, 0, 100);
-          if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) { const m0 = G.mastery(p, hid); p.mastery[hid] = Math.min(99, m0 + (3 + rng() * 4) * lab * Math.max(0.15, (100 - m0) / 60)); } }
+          if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) { const m0 = G.mastery(p, hid); p.mastery[hid] = Math.min(99, m0 + (3 + rng() * 4) * lab * Math.max(0.03, (100 - m0) / 60)); } }
           else p[plan.focus] = Math.min(99, +(p[plan.focus] + gain).toFixed(1));
         }
+        if (G.overall(p) > p.potential) p.potential = G.overall(p); // 잠재력은 지금 종합보다 낮게 보이지 않게
         if (t.human && G.overall(p) > before) news.push(`${p.name} 능력치 상승 (종합 ${before} → ${G.overall(p)})`);
       }
       // AI 영입: 로스터가 적으면 보강, 이적 기간에는 주전보다 확실히 나은 자유계약 선수로 교체
@@ -399,7 +400,6 @@
     const rng = G.weekRng(st, 'split' + ph);
     st.schedule = roundRobin(st.teams.map(t => t.id).sort(() => rng() - 0.5)); st.regLen = st.schedule.length;
     st.news.push({ week: 0, text: `${G.PHASE_NAMES[ph]} 개막 · 이적 기간(개막 주)` });
-    G.aiMarket(st);
   }
   G.startSplit = startSplit;
 
@@ -420,8 +420,8 @@
     ensureWorld(st);
     const ours = [...st.worldSeeds, qualWinner], fr = st.world.teams;
     for (const t of [...st.teams, ...fr]) { t.w = 0; t.l = 0; t.kd = 0; t.towers = 0; }
-    // 조 편성: 같은 지역 1·2번 시드는 다른 조
-    const A = [ours[0], fr[1].id, fr[2].id, fr[4].id], B = [ours[1], ours[2], fr[0].id, fr[3].id];
+    // 조 편성: 같은 지역 1·2번 시드는 다른 조. 우리 리그 1·3번 시드가 같은 조면 국내 맞대결은 마지막 날
+    const A = [ours[0], fr[1].id, fr[2].id, ours[2]], B = [ours[1], fr[0].id, fr[3].id, fr[4].id];
     st.world.groups = { A, B }; st.world.year = st.season; st.world.entrants = [...A, ...B];
     const rr = g => [[[g[0], g[1]], [g[2], g[3]]], [[g[0], g[2]], [g[1], g[3]]], [[g[0], g[3]], [g[1], g[2]]]];
     const ra = rr(A), rb = rr(B);
@@ -464,7 +464,7 @@
   };
 
   // 이적 기간: 스플릿 개막 주(봄·여름)와 비시즌. 실제 리그처럼 스플릿 사이와 비시즌에만 선수가 움직인다 (방출은 언제나 가능)
-  G.marketOpen = st => st.seasonOver || (G.isSplit(st) && (st.week === 0 || st.splitOver));
+  G.marketOpen = st => st.seasonOver || (G.isSplit(st) && st.week === 0 && !st.splitOver);
   G.marketWindow = st => ({ mid: Infinity, end: Infinity }); // (예전 시즌 중간 이적 기간, 더 이상 쓰지 않음)
   G.sign = function (st, team, pid) {
     const p = st.players[pid];
@@ -618,6 +618,18 @@
       p.retired = true; p.retiredSeason = st.season; p.teamId = null;
       if (t && (t.human || G.overall(p) >= 58)) news.push(`${p.name}(${p.age}세${t ? ', ' + t.name : ''}) 은퇴`);
     }
+    // 다른 지역 팀: 은퇴로 빈 역할을 그 지역 신인으로 채운다(6명 유지)
+    if (st.world && st.world.teams) {
+      const aiOff = (G.DIFFICULTY[st.difficulty] || G.DIFFICULTY.normal).ai, usedN = new Set(Object.values(st.players).map(p => p.name));
+      st.world.teams.forEach((t, i) => {
+        t.roster = t.roster.filter(id => st.players[id] && !st.players[id].retired);
+        for (const r of ['TANK', 'FIGHTER', 'ASSASSIN', 'MARKSMAN', 'MAGE', 'SUPPORT']) {
+          if (t.roster.some(id => st.players[id].role === r)) continue;
+          const p = makePlayer(rng, usedN, 52 + aiOff + ri(rng, 0, 8) - (i % 2) * 3, r);
+          p.teamId = t.id; p.foreign = true; p.age = ri(rng, 18, 21); p.potential = Math.max(p.potential, Math.min(99, G.overall(p) + 10)); st.players[p.id] = p; t.roster.push(p.id);
+        }
+      });
+    }
     for (const t of st.teams) {
       while (t.roster.length < ROSTER_MIN) {
         const fa = G.freeAgents(st).sort((a, b) => G.overall(b) - G.overall(a));
@@ -642,16 +654,23 @@
       { const c = p.career = p.career || { seasons: 0, games: 0, k: 0, d: 0, a: 0, mvp: 0 }; if (p.season.games) { c.seasons++; for (const k of ['games', 'k', 'd', 'a', 'mvp']) c[k] += p.season[k]; } }
       p.age++; p.season = { games: 0, k: 0, d: 0, a: 0, mvp: 0 };
       if (p.age >= 27) for (const k of ['mech', 'sense', 'team']) p[k] = Math.max(20, +(p[k] - ((p.traits || []).includes('veteran') ? 0.75 : 1.5)).toFixed(1));
+      // 비시즌 감각 저하: 아주 높은 숙련은 조금 깎인다(몇 년 지나면 전원 99가 되는 것을 막음)
+      for (const h in p.mastery) if (p.mastery[h] > 60) p.mastery[h] = +(p.mastery[h] - (p.mastery[h] - 60) * 0.15).toFixed(1);
       p.salary = G.salaryOf(p);
+    }
+    // 적자 AI 구단: 모기업이 빚을 떠안는 대신 가장 비싼 선수를 판다
+    for (const t of st.teams) if (!t.human && t.budget < 0) {
+      if (t.roster.length > ROSTER_MIN) { const ex = [...t.roster].sort((a, b) => st.players[b].salary - st.players[a].salary)[0]; t.roster = t.roster.filter(id => id !== ex); st.players[ex].teamId = null; delete t.train[ex]; st.news.push({ week: 0, off: true, text: `${t.name}, 재정난으로 ${st.players[ex].name} 방출` }); }
+      st.news.push({ week: 0, off: true, text: `${t.name}, 모기업 긴급 지원으로 빚 ${(-t.budget).toLocaleString()}G 정리` }); t.budget = 500;
     }
     const rng = G.weekRng(st, 'rookies'); const used = new Set(Object.values(st.players).map(p => p.name));
     for (let i = 0; i < 8; i++) { const p = makePlayer(rng, used, ri(rng, 36, 58)); p.age = ri(rng, 17, 19); p.potential = Math.min(99, p.potential + 10); st.players[p.id] = p; }
     st.schedule = roundRobin(st.teams.map(t => t.id).sort(() => rng() - 0.5)); st.regLen = st.schedule.length;
     st.news.push({ week: 0, text: `시즌 ${st.season} 개막 · 신인 8명 FA 시장 등장` });
-    for (const text of st.offseasonNews || []) st.news.push({ week: 0, text });
+    for (const text of st.offseasonNews || []) st.news.push({ week: 0, text, off: true });
     dealSponsors(st);
     st.news.push({ week: 0, text: patchNotes.length ? `시즌 개막 패치: 영웅 ${patchNotes.length}명 조정` : '시즌 개막 패치: 변경 없음' });
-    G.aiMarket(st);
+    // 비시즌 자유계약 선수는 사람이 개막 주에 먼저 볼 수 있고, AI는 개막 주 경기가 끝날 때(endWeek) 움직인다
   };
 
   // 이번 주 경기 전부 진행 (skipTeamId 구단의 경기는 제외: 혼자 모드에서 직접 밴픽한 경기)
