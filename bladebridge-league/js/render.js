@@ -20,6 +20,21 @@
     return im.complete && !im.failed && im.naturalWidth ? im : null;
   };
   if (G.HEROES && typeof Image !== 'undefined') G.HEROES.forEach(h => G.heroImg(h.id));
+  // 전투 전신 스프라이트(있으면 사용): img/units/<id>.png, 프레임 24x32, [대기 2][걷기 4] 가로 배치. 1프레임만 있어도 됨
+  const unitImgs = {};
+  G.unitImg = function (id) {
+    if (typeof Image === 'undefined') return null;
+    let im = unitImgs[id];
+    if (!im) { im = unitImgs[id] = new Image(); im.onerror = () => { im.failed = true; }; im.src = (G.UNIT_IMG_DIR || 'img/units/') + id + '.png'; }
+    return im.complete && !im.failed && im.naturalWidth ? im : null;
+  };
+  const whiteCache = new Map();
+  function whiteOf(im) { // 타격 번쩍임용 흰 실루엣
+    let c = whiteCache.get(im); if (c) return c;
+    c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d');
+    x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    whiteCache.set(im, c); return c;
+  }
 
   // ---------- 색 도구 ----------
   function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
@@ -272,6 +287,24 @@
       if (!imgCache[key]) {
         const im = G.heroImg(key);
         if (im) { const [cc, cx2] = mk(16, 16); cx2.imageSmoothingEnabled = true; const S = im.naturalWidth; cx2.drawImage(im, S * 0.1, S * 0.02, S * 0.8, S * 0.8, 0, 0, 16, 16); imgCache[key] = cc; }
+      }
+      const sprite = G.unitImg(h.def.id);
+      if (sprite) {
+        const FW = 24, FH = 32, frames = Math.max(1, Math.floor(sprite.naturalWidth / FW));
+        const fi = frames >= 6 ? (moving ? 2 + Math.floor(now / 110 + h.id) % 4 : Math.floor(now / 400 + h.id) % 2) : frames >= 2 ? Math.floor(now / 400 + h.id) % Math.min(2, frames) : 0;
+        const flip = h.team === 1, sxp = X - 12, syp = Y + 9 - FH;
+        x.save(); if (flip) { x.translate(X * 2, 0); x.scale(-1, 1); }
+        // 팀색 발판 고리
+        x.fillStyle = hexA(c, 0.8); x.fillRect(X - 7, Y + 8, 14, 1); x.fillRect(X - 9, Y + 9, 2, 1); x.fillRect(X + 7, Y + 9, 2, 1); x.fillRect(X - 7, Y + 10, 14, 1);
+        x.drawImage(sprite, fi * FW, 0, FW, FH, sxp, syp, FW, FH);
+        if (h.hitT === sim.tick) { x.globalAlpha = 0.7; x.drawImage(whiteOf(sprite), fi * FW, 0, FW, FH, sxp, syp, FW, FH); x.globalAlpha = 1; }
+        x.restore();
+        const topS = syp + 4;
+        if (h.shield > 0) { x.fillStyle = 'rgba(210,235,255,0.55)'; for (let i = 0; i < 28; i += 2) { const an = i / 28 * Math.PI * 2 + now / 300; x.fillRect(Math.round(X + Math.cos(an) * 12), Math.round(Y - 8 + Math.sin(an) * 14), 1, 1); } }
+        if (h.stun > 0) { x.fillStyle = '#ffe066'; for (let i = 0; i < 3; i++) { const an = now / 160 + i * 2.1; x.fillRect(Math.round(X + Math.cos(an) * 6), Math.round(topS - 4 + Math.sin(an) * 2), 1, 1); } }
+        hpBar(x, X - 10, topS - 6, 20, h.hp / h.maxHp, c, h.shield / h.maxHp, 2);
+        if (h.itemLv) { x.fillStyle = '#ffd34d'; for (let i = 0; i < h.itemLv; i++) x.fillRect(X - 10 + i * 3, topS - 8, 2, 1); }
+        continue;
       }
       const top = Y - 10 - bob;
       x.fillStyle = '#0b0a0c'; x.fillRect(X - 10, top - 2, 20, 20);

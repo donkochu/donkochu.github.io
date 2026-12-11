@@ -58,6 +58,10 @@
     return (CRESTS[key] = c.toDataURL());
   }
   const teamOf = (name, side) => (app.st && app.st.teams.find(t => t.name === name)) || { name, color: SIDE_COLORS[side] };
+  const roleBadge = r => `<span class="role" style="--rc:${G.ROLE_COLOR[r]}">${roleLabel(r)}</span>`;
+  const ovr = v => `<span class="ovr ${v >= 70 ? 'hi' : v >= 55 ? 'mid' : 'lo'}">${v}</span>`;
+  const rankBadge = i => `<span class="rank r${i}">${i + 1}</span>`;
+  const avatar = p => { const hid = G.topHeroes(p, 1)[0]?.[0]; return hid ? glyph(G.HERO_BY_ID[hid], 32) : ''; };
   // 대진 포스터: 문장 + 이름 + 전적 + 주전들의 주력 영웅 얼굴
   function poster(a, b) {
     const side = t => {
@@ -66,7 +70,7 @@
     };
     return `<div class="poster">${side(a)}<div class="vs">VS</div>${side(b)}</div>`;
   }
-  const crest = (t, size = 48) => `<img class="crest" src="${crestUrl(t)}" style="width:${size}px;height:${size}px" alt="">`;
+  const crest = (t, size = 48, inline = false) => `<img class="crest" src="${crestUrl(t)}" style="width:${size}px;height:${size}px${inline ? `;display:inline-block;vertical-align:${-Math.round(size / 4)}px;margin:0 6px 0 0` : ''}" alt="">`;
   function skillText(h) {
     const s = h.skill;
     const m = {
@@ -163,7 +167,7 @@
       : { home: '홈', roster: '로스터', training: '훈련', market: '이적시장', league: '리그', heroes: '영웅 도감' };
     return `<div class="top">
       <span class="brand">칼날다리 리그</span>
-      <span class="stat">${crest(t, 24).replace('class="crest"', 'class="crest" style="display:inline-block;vertical-align:-7px;margin:0 6px 0 0"')}<b style="color:${t.color}">${esc(t.name)}</b></span>
+      <span class="stat">${crest(t, 24, true)}<b style="color:${t.color}">${esc(t.name)}</b></span>
       <span class="stat">${icon('cal')}시즌 <b>${st.season}</b> · ${st.seasonOver ? '<b>시즌 종료</b>' : `<b>${st.week + 1}</b>/${st.schedule.length}주`}</span>
       <span class="stat">${icon('cup')}<b>${t.w}승 ${t.l}패</b></span>
       <span class="stat">${icon('coin')}<b class="gold">${t.budget.toLocaleString()}G</b></span>
@@ -217,9 +221,10 @@
     const st = app.st;
     return recs.map(r => {
       const i = st.results.indexOf(r), ta = G.team(st, r.a), tb = G.team(st, r.b);
-      return `<div class="row" style="margin-bottom:6px"><span style="color:${ta.color}">${r.winner === r.a ? '<b>' + esc(ta.name) + '</b>' : esc(ta.name)}</span>
-        <span class="dim">${r.score[0]} : ${r.score[1]}</span>
-        <span style="color:${tb.color}">${r.winner === r.b ? '<b>' + esc(tb.name) + '</b>' : esc(tb.name)}</span>
+      const mini = t => crest(t, 20, true);
+      return `<div class="row resrow"><span style="color:${ta.color};${r.winner === r.a ? '' : 'opacity:.6'}">${mini(ta)} ${r.winner === r.a ? '<b>' + esc(ta.name) + '</b>' : esc(ta.name)}</span>
+        <span class="score-chip">${r.score[0]} : ${r.score[1]}</span>
+        <span style="color:${tb.color};${r.winner === r.b ? '' : 'opacity:.6'}">${r.winner === r.b ? '<b>' + esc(tb.name) + '</b>' : esc(tb.name)} ${mini(tb)}</span>
         <span class="dim">${r.minutes}분</span>${r.specA ? `<button data-act="replay" data-i="${i}">다시보기</button>` : ''}</div>`;
     }).join('');
   }
@@ -267,18 +272,18 @@
   function standingsPanel() {
     const st = app.st, me = human();
     return `<div class="panel"><h2>순위</h2><table><tr><th>#</th><th>구단</th><th>승</th><th>패</th><th>킬 득실</th><th>포탑</th><th>예산</th></tr>
-      ${G.standings(st).map((t, i) => `<tr class="${t === me ? 'me' : ''}"><td>${i + 1}</td><td><span style="color:${t.color}">●</span> ${esc(t.name)}</td><td>${t.w}</td><td>${t.l}</td><td>${t.kd > 0 ? '+' : ''}${t.kd}</td><td>${t.towers}</td><td class="dim">${t.budget.toLocaleString()}</td></tr>`).join('')}
+      ${G.standings(st).map((t, i) => `<tr class="${t === me ? 'me' : ''}"><td>${rankBadge(i)}</td><td>${crest(t, 20, true)}<span style="color:${t.color}">${esc(t.name)}</span></td><td>${t.w}</td><td>${t.l}</td><td>${t.kd > 0 ? '+' : ''}${t.kd}</td><td>${t.towers}</td><td class="dim">${t.budget.toLocaleString()}</td></tr>`).join('')}
     </table></div>`;
   }
 
   // ---------- 로스터 ----------
   function playerRow(p, i, opts = {}) {
-    const top = G.topHeroes(p, 3).map(([id, v]) => `${glyph(G.HERO_BY_ID[id], 20)} <span class="dim">${Math.round(v)}</span>`).join(' ');
+    const top = G.topHeroes(p, 3).map(([id, v]) => `${glyph(G.HERO_BY_ID[id], 24)} <span class="dim">${Math.round(v)}</span>`).join(' ');
     return `<tr>
       ${opts.order ? `<td>${i < 5 ? '<span class="tag" style="color:var(--green)">주전</span>' : '<span class="tag">후보</span>'}</td>` : ''}
-      <td><b>${esc(p.name)}</b>${traitTags(p)}</td><td>${p.age}</td><td>${roleLabel(p.role)}</td>
+      <td><div style="display:flex;align-items:center;gap:8px">${avatar(p)}<div><b>${esc(p.name)}</b>${traitTags(p)}</div></div></td><td>${p.age}</td><td>${roleBadge(p.role)}</td>
       <td>${sbar(p.mech)}</td><td>${sbar(p.sense)}</td><td>${sbar(p.team)}</td>
-      <td><b>${G.overall(p)}</b></td><td class="dim">${opts.scout ? '?' : p.potential}</td>
+      <td>${ovr(G.overall(p))}</td><td class="dim">${opts.scout ? '?' : p.potential}</td>
       <td>${sbar(p.condition)}</td><td class="gold">${p.salary}</td><td>${top}</td>
       ${opts.order ? `<td><button data-act="up" data-id="${p.id}" ${i === 0 ? 'disabled' : ''}>▲</button> <button data-act="down" data-id="${p.id}">▼</button> <button class="danger" data-act="release" data-id="${p.id}">방출</button></td>` : ''}
       ${opts.sign ? `<td><button class="primary" data-act="sign" data-id="${p.id}">영입 ${G.signFee(p)}G</button></td>` : ''}
@@ -328,7 +333,7 @@
     const sched = st.schedule.map((wk, wi) => `<tr><td class="dim">${wi + 1}주</td>${wk.map(([a, b]) => {
       const r = st.results.find(r => r.season === st.season && r.week === wi && r.a === a && r.b === b);
       const ta = G.team(st, a), tb = G.team(st, b);
-      const nm = (t) => `<span style="color:${t.color}">${esc(t.name)}</span>`;
+      const nm = (t) => `${crest(t, 16, true)}<span style="color:${t.color}">${esc(t.name)}</span>`;
       return `<td>${r ? (r.winner === a ? `<b>${nm(ta)}</b>` : nm(ta)) + ` <span class="dim">${r.score[0]}:${r.score[1]}</span> ` + (r.winner === b ? `<b>${nm(tb)}</b>` : nm(tb)) : nm(ta) + ' <span class="dim">vs</span> ' + nm(tb)}</td>`;
     }).join('')}</tr>`).join('');
     const ps = Object.values(st.players).filter(p => p.teamId && p.season.games > 0)
@@ -341,13 +346,13 @@
 
   // ---------- 영웅 도감 ----------
   function tabHeroes() {
-    const byRole = Object.keys(G.ROLES).map(r => `<h3>${roleLabel(r)}</h3><div class="pool" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-bottom:14px">
-      ${G.HEROES.filter(h => h.role === r).map(h => `<div class="hero" style="text-align:left;cursor:default;display:flex;gap:10px;align-items:center">${glyph(h)}<div><b>${h.name}</b> <span class="dim" style="font-size:12px">${h.title || ""}</span><div class="rl">${skillText(h)}</div></div></div>`).join('')}</div>`).join('');
+    const byRole = Object.keys(G.ROLES).map(r => `<h3>${roleBadge(r)} ${G.HEROES.filter(h => h.role === r).length}명</h3><div class="pool" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr));margin-bottom:14px">
+      ${G.HEROES.filter(h => h.role === r).map(h => `<div class="hero" style="text-align:left;cursor:default;display:flex;gap:10px;align-items:center;padding:8px 10px">${glyph(h, 48)}<div><b style="font-size:12px">${h.name}</b> <span class="dim" style="font-size:12px">${h.title || ""}</span><div class="rl">${skillText(h)}</div></div></div>`).join('')}</div>`).join('');
     const R = G.ROLES, st = app.st, hs = G.heroStats(st, st.season), patch = st.patch || {};
     const games = st.results.filter(r => r.season === st.season).length;
     const statRows = G.HEROES.slice().sort((a, b) => (hs[b.id].picks + hs[b.id].bans) - (hs[a.id].picks + hs[a.id].bans)).map(h => {
       const o = hs[h.id], wr = o.picks ? Math.round(o.wins / o.picks * 100) : null, pm = patch[h.id];
-      return `<tr><td>${glyph(h, 20)} ${h.name} <span class="dim" style="font-size:12px">${h.title || ''}</span></td><td>${roleLabel(h.role)}</td><td>${o.picks}</td><td>${o.bans}</td><td>${wr === null ? '-' : wr + '%'}</td><td>${pm ? `<span class="${pm > 1 ? 'green' : 'red'}">×${pm}</span>` : '-'}</td></tr>`;
+      return `<tr><td>${glyph(h, 24)} <b>${h.name}</b> <span class="dim" style="font-size:12px">${h.title || ''}</span></td><td>${roleBadge(h.role)}</td><td>${o.picks}</td><td>${o.bans}</td><td>${wr === null ? '-' : wr + '%'}</td><td>${pm ? `<span class="${pm > 1 ? 'green' : 'red'}">×${pm}</span>` : '-'}</td></tr>`;
     }).join('');
     const statsPanel = `<div class="panel"><h2>시즌 ${st.season} 영웅 통계 <span class="dim" style="font-size:12px">${games}경기 기준</span></h2>
       <p class="dim">비시즌 패치: 6판 이상 나온 영웅 중 승률 높으면 너프, 낮으면 버프 (3~6%).</p>
