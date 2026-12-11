@@ -38,6 +38,7 @@
         this.teams[t].spec.picks.forEach((p, i) => this.addHero(t, p, i));
       }
       this.heroes = this.units.filter(u => u.type === 'hero');
+      if (G.synergyOf) for (let t = 0; t < 2; t++) { const hs = this.heroes.filter(h => h.team === t), sy = G.synergyOf(hs.map(h => h.def.id)); for (const h of hs) h.syn = 1 + (G.SYN_K || 0) * (sy[h.def.id] || 0); }
     }
 
     add(u) { u.id = this.nextId++; u.alive = true; this.units.push(u); return u; }
@@ -53,7 +54,7 @@
     addHero(t, pick, slot) {
       const def = G.HERO_BY_ID[pick.heroId], role = G.ROLES[def.role], p = pick.player;
       const patch = this.teams[t].spec.patch || {};
-      const pm = patch[def.id] || 1; // 시즌 패치 계수
+      const pm = (patch[def.id] || 1) * ((G.HERO_POWER && G.HERO_POWER[def.id]) || 1); // 시즌 패치 × 기본 균형 계수
       let perf = this.perf(p, def.id) * pm;
       const tr = p.traits || [];
       if (tr.includes('erratic')) perf *= 0.92 + this.rng() * 0.16;
@@ -171,6 +172,8 @@
       if (!dst.alive || dst.dead) return;
       if (dst.type === 'struct' && !this.vulnerable(dst)) return;
       if (src && src.type === 'hero') amount *= this.traitMul(src, dst);
+      if (src && src.type === 'hero' && dst.type === 'hero' && G.COUNTER) amount *= 1 + (G.COUNTER_K || 0) * (G.COUNTER[src.def.id]?.[dst.def.id] || 0);
+      if (src && src.syn) amount *= src.syn;
       if (this.hasTrait(dst, 'sturdy')) amount *= 0.95;
       let dmg = amount * 100 / (100 + dst.armor);
       if (dst.shield > 0) { const a = Math.min(dst.shield, dmg); dst.shield -= a; dmg -= a; }

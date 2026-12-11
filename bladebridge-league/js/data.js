@@ -147,5 +147,38 @@
     }
     return '무명 구단';
   };
+  // ---------- 숨은 상성 (화면에 표로 보여 주지 않음. 경기를 보며 알아내는 요소) ----------
+  // 스킬과 역할에서 성향 태그를 뽑고, 태그끼리의 규칙으로 영웅 쌍마다 유불리 점수(-2~+2)를 만든다.
+  const TAGS = {};
+  for (const h of G.HEROES) {
+    const k = h.skill.kind, t = new Set();
+    if (['stun', 'aoestun', 'hook'].includes(k) || h.skill.stun) t.add('cc');
+    if (['blink', 'dash'].includes(k)) t.add('dive');
+    if (['nuke', 'blink', 'execute'].includes(k) || (h.skill.dmg || 0) >= 170) t.add('burst');
+    if ((h.role === 'MARKSMAN' || h.role === 'MAGE') && (h.skill.range || 0) >= 230 && !t.has('cc')) t.add('poke');
+    if (['heal', 'teamheal', 'drain', 'siphon'].includes(k) || (k === 'haste' && h.skill.heal)) t.add('sustain');
+    if (['shield', 'teamshield'].includes(k)) t.add('guard');
+    if (k === 'haste' || k === 'rally') t.add('dps');
+    if (h.role === 'TANK') t.add('front');
+    if (h.role === 'MARKSMAN' || h.role === 'MAGE') t.add('squishy');
+    TAGS[h.id] = t;
+  }
+  // [공격 쪽 태그, 받는 쪽 태그, 점수]
+  const RULES = [['cc', 'dive', 1], ['dive', 'squishy', 1], ['guard', 'burst', 1], ['front', 'burst', 1], ['burst', 'sustain', 1],
+    ['poke', 'front', 1], ['sustain', 'poke', 1], ['dps', 'front', 1], ['cc', 'dps', 1], ['dive', 'poke', 1]];
+  const raw = (a, b) => RULES.reduce((n, [x, y, v]) => n + (TAGS[a].has(x) && TAGS[b].has(y) ? v : 0), 0);
+  G.COUNTER = {};
+  for (const a of G.HEROES) { G.COUNTER[a.id] = {}; for (const b of G.HEROES) G.COUNTER[a.id][b.id] = Math.max(-2, Math.min(2, raw(a.id, b.id) - raw(b.id, a.id))); }
+  G.COUNTER_K = 0.25; // 유불리 1점당 피해 배율
+  // 숨은 조합 시너지: 같은 팀에 [태그A, 태그B]가 함께 있으면 그 둘이 주는 피해가 오른다
+  const SYN = [['cc', 'burst'], ['rally', 'dps'], ['guard', 'squishy'], ['sustain', 'front'], ['front', 'poke'], ['cc', 'poke']];
+  for (const h of G.HEROES) if (h.skill.kind === 'rally') TAGS[h.id].add('rally');
+  G.synergyOf = function (ids) { // 영웅 id 배열 → 각 영웅의 시너지 짝 수
+    const out = {};
+    for (const a of ids) { let n = 0; for (const b of ids) if (a !== b) for (const [x, y] of SYN) if ((TAGS[a].has(x) && TAGS[b].has(y)) || (TAGS[a].has(y) && TAGS[b].has(x))) { n++; break; } out[a] = Math.min(3, n); }
+    return out;
+  };
+  G.SYN_K = 0.08; // 시너지 짝 하나당 피해 배율
+  G.HERO_TAGS = TAGS;
   G.TEAM_COLORS = ['#3f86ff', '#ff4a3d', '#f2c14e', '#7fc97f', '#b38cf0', '#ff8fb8', '#4fd1c5', '#ff9a3c'];
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

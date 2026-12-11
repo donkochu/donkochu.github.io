@@ -243,3 +243,21 @@ button.big { font-size: 16px; padding: 12px 28px; }
 .lu-stage { position: relative; }
 .lu-ovr { position: absolute; right: 6px; top: 6px; }
 .lu .tag { font-size: 10px; }
+/* 패치 노트 */
+.patch { margin-bottom: 16px; }
+.patch-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.pi { display: grid; grid-template-columns: 28px 1fr auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; background: var(--bg2); padding: 4px 8px 4px 4px; clip-path: var(--cut); }
+.pi .glyph { grid-row: span 2; }
+.pi span:not(.dim) { font-weight: 700; font-size: 12px; }
+.pi .dim { font-size: 11px; grid-column: 2 / 4; }
+.pi.up span:not(.dim) { color: var(--green); }
+.pi.down span:not(.dim) { color: #ff8a7d; }
+/* 우승 */
+.champ-banner { background: linear-gradient(90deg, #2b2214, var(--panel) 60%); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--gold); }
+.champ-banner.mine { animation: flashIn 0.4s steps(3) 1; }
+.cb-in { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.cb-in .faces { margin-left: auto; }
+.honors { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.honor { display: flex; gap: 10px; align-items: center; background: var(--bg2); padding: 8px 10px; clip-path: var(--cut); }
+.honor .cup { width: 30px; height: 30px; image-rendering: pixelated; }
+.cb-in .crest { margin: 0; flex: none; } .cb-in > div { text-align: left; }
