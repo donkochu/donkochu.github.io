@@ -298,7 +298,7 @@
       // AI 영입: 로스터가 적고 돈이 있으면
       if (!t.human && t.roster.length < 6) {
         const fa = G.freeAgents(st).filter(p => G.signFee(p) <= t.budget * 0.6).sort((a, b) => G.overall(b) - G.overall(a))[0];
-        if (fa) { G.sign(st, t, fa.id); news.push(`${t.name}, 자유계약 ${fa.name} 영입`); }
+        if (fa && !G.sign(st, t, fa.id)) { news.push(`${t.name}, 자유계약 ${fa.name} 영입`); }
       }
     }
     // 자유계약 선수 컨디션 회복
@@ -342,8 +342,12 @@
     }
   };
 
+  // 이적 기간: 개막 주, 1라운드 직후 2주, 비시즌. 그 밖에는 영입 불가 (방출은 언제나 가능)
+  G.marketWindow = st => { const h = Math.floor((st.regLen || st.schedule.length) / 2); return { mid: h, end: h + 2 }; };
+  G.marketOpen = st => { if (st.seasonOver || st.week === 0) return true; const w = G.marketWindow(st); return st.week >= w.mid && st.week < w.end; };
   G.sign = function (st, team, pid) {
     const p = st.players[pid];
+    if (!G.marketOpen(st)) return '지금은 이적 기간이 아닙니다.';
     if (!p || p.teamId) return '이미 소속팀이 있는 선수입니다.';
     if (team.roster.length >= ROSTER_MAX) return `로스터는 최대 ${ROSTER_MAX}명입니다.`;
     const fee = G.signFee(p);
@@ -367,6 +371,7 @@
   };
   G.buyPlayer = function (st, buyer, pid) {
     const p = st.players[pid]; if (!p) return '없는 선수입니다.';
+    if (!G.marketOpen(st)) return '지금은 이적 기간이 아닙니다.';
     const no = G.transferBlock(st, buyer, p); if (no) return no;
     if (buyer.roster.length >= ROSTER_MAX) return `로스터는 최대 ${ROSTER_MAX}명입니다.`;
     const fee = G.transferFee(p, st); if (buyer.budget < fee) return '예산이 부족합니다.';
