@@ -20,6 +20,8 @@
 
   // ---------- 공용 조각 ----------
   // 영웅 초상화(역할색 테두리). 이미지가 없으면 onerror로 지워져 글자가 보임
+  // 전신 도트 캐릭터 (24x32 원본을 정수 배율로). 그림이 없으면 초상 아이콘
+  const unitPic = (h, k = 2, flip = false) => `<span class="unitpic" style="width:${24 * k}px;height:${32 * k}px"><img src="${G.UNIT_IMG_DIR || 'img/units/'}${h.id}.png" alt="${h.name}" style="width:${24 * k}px;height:${32 * k}px;${flip ? 'transform:scaleX(-1)' : ''}" onerror="this.replaceWith(Object.assign(document.createElement('img'),{src:'${G.HERO_IMG_DIR || 'img/heroes/'}${h.id}.webp',style:'width:100%;margin-top:30%'}))"></span>`;
   const glyph = (h, size = 34) => `<span class="glyph" title="${h.name}" style="background:${G.ROLE_COLOR[h.role]};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.44)}px;position:relative;overflow:hidden;flex:none">${h.glyph}<img src="${G.HERO_IMG_DIR || 'img/heroes/'}${h.id}.webp" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;left:0;top:0;width:100%;height:calc(100% - 3px);object-fit:cover;object-position:top"></span>`;
   const sbar = v => `<span class="statbar"><i style="width:${Math.min(100, v)}%;background:${v >= 70 ? '#7fc97f' : v >= 50 ? '#ece6d8' : '#6f685b'}"></i></span>${Math.round(v)}`;
   const roleLabel = r => G.ROLES[r].label;
@@ -73,7 +75,7 @@
   // 대진 포스터: 문장 + 이름 + 전적 + 주전들의 주력 영웅 얼굴
   function poster(a, b) {
     const side = t => {
-      const faces = G.starters(app.st, t).map(p => { const hid = G.topHeroes(p, 1)[0]?.[0]; return hid ? glyph(G.HERO_BY_ID[hid], 28) : ''; }).join('');
+      const faces = G.starters(app.st, t).slice(0, 5).map(p => { const hid = G.topHeroes(p, 1)[0]?.[0]; return hid ? unitPic(G.HERO_BY_ID[hid], 2, t === b) : ''; }).join('');
       return `<div class="side">${crest(t, 48)}<b style="font-size:24px;color:${t.color};text-shadow:2px 2px 0 #0b0a0c">${esc(t.name)}</b><div class="dim">${t.w}승 ${t.l}패${t.human && t !== human() ? ' · 친구 구단' : ''}</div><div class="faces">${faces}</div></div>`;
     };
     return `<div class="poster">${side(a)}<div class="vs">VS</div>${side(b)}</div>`;
@@ -354,20 +356,21 @@
 
   // ---------- 영웅 도감 ----------
   function tabHeroes() {
-    const byRole = Object.keys(G.ROLES).map(r => `<h3>${roleBadge(r)} ${G.HEROES.filter(h => h.role === r).length}명</h3><div class="pool" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr));margin-bottom:14px">
-      ${G.HEROES.filter(h => h.role === r).map(h => `<div class="hero" style="text-align:left;cursor:default;display:flex;gap:10px;align-items:center;padding:8px 10px">${glyph(h, 48)}<div><b style="font-size:12px">${h.name}</b> <span class="dim" style="font-size:12px">${h.title || ""}</span><div class="rl">${skillText(h)}</div></div></div>`).join('')}</div>`).join('');
     const R = G.ROLES, st = app.st, hs = G.heroStats(st, st.season), patch = st.patch || {};
     const games = st.results.filter(r => r.season === st.season).length;
+    const card = h => { const o = hs[h.id], wr = o.picks ? Math.round(o.wins / o.picks * 100) : null, pm = patch[h.id];
+      return `<div class="hcard" style="--rc:${G.ROLE_COLOR[h.role]}"><div class="hc-stage">${unitPic(h, 3)}</div>
+        <div class="hc-body"><div><b>${h.name}</b> <span class="dim">${h.title || ''}</span></div><div class="rl">${skillText(h)}</div>
+        <div class="hc-st"><span>픽 <b>${o.picks}</b></span><span>밴 <b>${o.bans}</b></span><span>승률 <b>${wr === null ? '-' : wr + '%'}</b></span>${pm ? `<span class="${pm > 1 ? 'green' : 'red'}">패치 ×${pm}</span>` : ''}</div></div></div>`; };
+    const byRole = Object.keys(R).map(r => `<h3>${roleBadge(r)} ${G.HEROES.filter(h => h.role === r).length}명 <span class="dim" style="font-weight:400">체력 ${R[r].hp} · 공격 ${R[r].atk} · 사거리 ${R[r].range} · 방어 ${R[r].armor} · 이동 ${R[r].spd}</span></h3>
+      <div class="hgrid">${G.HEROES.filter(h => h.role === r).map(card).join('')}</div>`).join('');
     const statRows = G.HEROES.slice().sort((a, b) => (hs[b.id].picks + hs[b.id].bans) - (hs[a.id].picks + hs[a.id].bans)).map(h => {
       const o = hs[h.id], wr = o.picks ? Math.round(o.wins / o.picks * 100) : null, pm = patch[h.id];
       return `<tr><td>${glyph(h, 24)} <b>${h.name}</b> <span class="dim" style="font-size:12px">${h.title || ''}</span></td><td>${roleBadge(h.role)}</td><td>${o.picks}</td><td>${o.bans}</td><td>${wr === null ? '-' : wr + '%'}</td><td>${pm ? `<span class="${pm > 1 ? 'green' : 'red'}">×${pm}</span>` : '-'}</td></tr>`;
     }).join('');
-    const statsPanel = `<div class="panel"><h2>시즌 ${st.season} 영웅 통계 <span class="dim" style="font-size:12px">${games}경기 기준</span></h2>
-      <p class="dim">비시즌 패치: 6판 이상 나온 영웅 중 승률 높으면 너프, 낮으면 버프 (3~6%).</p>
-      <div style="overflow:auto;max-height:420px"><table><tr><th>영웅</th><th>역할</th><th>픽</th><th>밴</th><th>승률</th><th>패치</th></tr>${statRows}</table></div></div>`;
-    return statsPanel + `<div class="panel"><h2>영웅 도감 (${G.HEROES.length}명)</h2>
-      <table style="margin-bottom:14px"><tr><th>역할</th><th>체력</th><th>공격력</th><th>사거리</th><th>방어</th><th>이동</th></tr>
-      ${Object.entries(R).map(([k, r]) => `<tr><td>${r.label}</td><td>${r.hp}</td><td>${r.atk}</td><td>${r.range}</td><td>${r.armor}</td><td>${r.spd}</td></tr>`).join('')}</table>${byRole}</div>`;
+    return `<div class="panel"><h2>영웅 도감 <span class="dim" style="font-size:12px">${G.HEROES.length}명 · 시즌 ${st.season} ${games}경기 기준</span></h2>${byRole}
+      <details class="help"><summary>픽·밴 순위표</summary><p class="dim">비시즌 패치: 6판 이상 나온 영웅 중 승률 높으면 너프, 낮으면 버프 (3~6%).</p>
+      <table><tr><th>영웅</th><th>역할</th><th>픽</th><th>밴</th><th>승률</th><th>패치</th></tr>${statRows}</table></details></div>`;
   }
 
   // ---------- 밴픽 ----------
@@ -402,7 +405,7 @@
     const hv = app.hover && G.HERO_BY_ID[app.hover];
     if (!hv) return '카드 오른쪽 위 숫자 = 우리 주전 최고 숙련. 올려 보면 스킬이 나옵니다.';
     const myStarters = G.starters(app.st, app.draft.me);
-    return `<b>${hv.name}</b> <span class="dim">${hv.title || ''} · ${roleLabel(hv.role)}</span> — ${skillText(hv)}<br>우리 주전 숙련: ${myStarters.map(p => `${esc(p.name)} ${Math.round(G.mastery(p, hv.id))}`).join(', ')}`;
+    return `<div class="tt-in">${unitPic(hv, 2)}<div><b style="font-size:15px">${hv.name}</b> <span class="dim">${hv.title || ''} · ${roleLabel(hv.role)}</span><div style="margin:4px 0">${skillText(hv)}</div><span class="dim">우리 주전 숙련:</span> ${myStarters.map(p => `${esc(p.name)} <b class="gold">${Math.round(G.mastery(p, hv.id))}</b>`).join(' · ')}</div></div>`;
   }
   function renderDraft() {
     const D = app.draft, d = D.d, step = G.DRAFT_ORDER[d.step];
@@ -414,7 +417,7 @@
       const activePick = step && step[0] === 'pick' && step[1] === s ? picks.length : -1;
       return `<div class="side ${s ? 'red' : 'blue'}"><h3 style="color:${SIDE_COLORS[s]}">${esc(t.name)}${t === D.me ? ' <span class="tag">우리</span>' : ''}</h3>
         <div class="bans">${[0, 1].map(i => `<div class="ban ${bans[i] && D.lastBan === s + ':' + i ? 'stamped' : ''}">${bans[i] ? glyph(G.HERO_BY_ID[bans[i]], 32) : ''}</div>`).join('')}</div>
-        ${[0, 1, 2, 3, 4].map(i => { const h = picks[i] && G.HERO_BY_ID[picks[i]]; return `<div class="slot ${i === activePick ? 'active' : ''} ${h && D.lastLock === s + ':' + i ? 'locked' : ''}">${h ? glyph(h, 40) + `<div><b>${h.name}</b><div class="dim" style="font-size:12px">${roleLabel(h.role)}</div></div>` : '<span class="dim">픽 ' + (i + 1) + '</span>'}</div>`; }).join('')}
+        ${[0, 1, 2, 3, 4].map(i => { const h = picks[i] && G.HERO_BY_ID[picks[i]]; return `<div class="slot ${h ? 'filled' : ''} ${i === activePick ? 'active' : ''} ${h && D.lastLock === s + ':' + i ? 'locked' : ''}" style="--rc:${h ? G.ROLE_COLOR[h.role] : 'transparent'}">${h ? unitPic(h, 2, s === 1) + `<div><b>${h.name}</b><div class="dim" style="font-size:12px">${h.title || ''}</div><div class="role-l">${roleLabel(h.role)}</div></div>` : '<span class="dim">픽 ' + (i + 1) + '</span>'}</div>`; }).join('')}
       </div>`;
     };
     const myTurn = step && step[1] === D.side;
@@ -446,19 +449,21 @@
   function renderAssign() {
     const D = app.draft, starters = G.starters(app.st, D.me);
     const opp = D.d.picks[1 - D.side].map(id => G.HERO_BY_ID[id]);
-    const rows = D.myPicks.map((hid, i) => {
-      const h = G.HERO_BY_ID[hid];
-      return `<tr><td>${glyph(h)} <b>${h.name}</b> <span class="dim">${roleLabel(h.role)}</span></td>
-        <td><select data-assign="${i}">${starters.map(p => `<option value="${p.id}" ${D.assign[i] === p.id ? 'selected' : ''}>${esc(p.name)} (숙련 ${Math.round(G.mastery(p, hid))})</option>`).join('')}</select></td></tr>`;
+    const cards = D.myPicks.map((hid, i) => {
+      const h = G.HERO_BY_ID[hid], p = app.st.players[D.assign[i]], m = p ? Math.round(G.mastery(p, hid)) : 0;
+      return `<div class="lu" style="--rc:${G.ROLE_COLOR[h.role]}"><div class="lu-stage">${unitPic(h, 3)}</div>
+        <b>${h.name}</b><span class="dim">${roleLabel(h.role)}</span>
+        <select data-assign="${i}">${starters.map(p => `<option value="${p.id}" ${D.assign[i] === p.id ? 'selected' : ''}>${esc(p.name)} · ${Math.round(G.mastery(p, hid))}</option>`).join('')}</select>
+        <div class="lu-m"><i style="width:${m}%"></i></div><span class="dim" style="font-size:11px">숙련 ${m}</span></div>`;
     }).join('');
     const dup = new Set(D.assign).size !== D.assign.length;
-    $app.innerHTML = `<div class="wrap"><div class="grid2">
-      <div class="panel"><h2>선수 배정</h2><table>${rows}</table>${dup ? '<p class="red">한 선수가 두 영웅을 맡을 수 없습니다.</p>' : ''}
-        <p class="dim">상대 조합: ${opp.map(h => h.name).join(', ')}</p></div>
-      <div class="panel"><h2>전술</h2>
-        ${Object.entries(G.TACTICS).map(([k, t]) => `<label style="display:block;margin-bottom:8px"><input type="radio" name="tactic" value="${k}" ${D.tactic === k ? 'checked' : ''}> <b>${t.label}</b> <span class="dim">${t.desc}</span></label>`).join('')}
-        <button class="primary" data-act="startMatch" ${dup ? 'disabled' : ''}>경기 시작</button>
-      </div></div></div>`;
+    $app.innerHTML = `<div class="wrap assign">
+      <div class="panel"><h2>출전 명단</h2><div class="lineup">${cards}</div>${dup ? '<p class="red">한 선수가 두 영웅을 맡을 수 없습니다.</p>' : ''}
+        <div class="opp"><span class="dim">상대</span> ${opp.map(h => unitPic(h, 1, true) + `<span class="dim" style="margin-right:10px">${h.name}</span>`).join('')}</div></div>
+      <div class="panel"><h2>전술</h2><div class="tacs">
+        ${Object.entries(G.TACTICS).map(([k, t]) => `<label class="tac"><input type="radio" name="tactic" value="${k}" ${D.tactic === k ? 'checked' : ''}><b>${t.label}</b><span class="dim">${t.desc}</span></label>`).join('')}</div>
+        <div style="text-align:right;margin-top:12px"><button class="primary big" data-act="startMatch" ${dup ? 'disabled' : ''}>경기 시작 ▶</button></div>
+      </div></div>`;
   }
 
   // ---------- 경기 ----------
@@ -505,29 +510,48 @@
         <div><div class="mid" id="mScore"></div><div class="clock" id="mClock"></div></div>
         <div class="tn" style="color:${SIDE_COLORS[1]}"><span class="dim" style="font-size:12px;text-shadow:none">${G.TACTICS[M.sb.tactic].label}</span> ${esc(M.sb.name)}${crest(teamOf(M.sb.name, 1), 32)}</div>
       </div>
-      <div class="cv-wrap"><canvas id="cv" width="${G.MAP.W}" height="${G.MAP.H + 40}"></canvas></div>
+      <div class="cv-wrap"><canvas id="cv" width="${G.MAP.W}" height="${130 * 3}"></canvas></div>
       <div class="row" style="margin:10px 0">
         ${[1, 2, 4, 8].map(s => `<button data-speed="${s}" class="${M.speed === s ? 'primary' : ''}">${s}배속</button>`).join('')}
         <button data-act="skip">결과로 건너뛰기</button><span class="spacer"></span>
         ${!M.replay && app.draft ? `<span class="dim">감독 지시:</span> ${Object.entries(G.TACTICS).map(([k, x]) => `<button data-livetac="${k}" title="${x.desc}" class="${M.sim.teams[app.draft.side].spec.tactic === k ? 'primary' : ''}">${x.label}</button>`).join('')}` : ''}
       </div>
-      <div class="grid2">
-        <div class="panel"><div id="mHeroes"></div></div>
-        <div class="panel"><h3>전투 기록</h3><div class="feed" id="mFeed"></div><div id="mResult"></div></div>
-      </div></div>`;
+      <div id="mResult"></div>
+      <div class="teams2">${[0, 1].map(t => `<div class="tpanel t${t}" style="--tc:${SIDE_COLORS[t]}">${sim.heroes.filter(h => h.team === t).map(h => `
+        <div class="pr" id="pr${h.id}">${glyph(h.def, 32)}
+          <div class="pn"><b>${esc(h.player.name)}</b><span class="dim">${h.def.name}</span><span class="it" id="it${h.id}"></span></div>
+          <div class="bars"><i class="hp"><u id="hp${h.id}"></u><s id="sh${h.id}"></s></i><i class="sk"><u id="sk${h.id}"></u></i></div>
+          <div class="kda" id="kd${h.id}"></div><div class="rs" id="rs${h.id}"></div></div>`).join('')}</div>`).join('')}</div>
+      <details class="panel feedbox"><summary>전투 기록</summary><div class="feed" id="mFeed"></div></details>
+      </div>`;
     drawMatch(true);
   }
   function drawMatch(full) {
     const M = app.match, sim = M.sim;
     const cv = document.getElementById('cv'); if (!cv) return;
-    G.drawSim(cv.getContext('2d'), sim, SIDE_COLORS, { fx: M.fx, alpha: M.acc, now: performance.now(), intro: M.intro, outro: M.outro });
+    G.drawSim(cv.getContext('2d'), sim, SIDE_COLORS, { fx: M.fx, alpha: M.acc, now: performance.now(), intro: M.intro, outro: M.outro, zoom: 3, top: 8 });
     const sec = Math.floor(sim.tick / G.TPS);
     document.getElementById('mScore').innerHTML = `<span style="color:${SIDE_COLORS[0]}">${sim.teams[0].kills}</span> : <span style="color:${SIDE_COLORS[1]}">${sim.teams[1].kills}</span>`;
     document.getElementById('mClock').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · 포탑 ${sim.teams[0].towers} : ${sim.teams[1].towers}`;
+    M.skMax = M.skMax || {};
+    for (const h of sim.heroes) {
+      const el = document.getElementById('pr' + h.id); if (!el) continue;
+      const mx = M.skMax[h.id] = Math.max(M.skMax[h.id] || 1, h.skillT);
+      if (h.skillT >= mx - 1) M.skMax[h.id] = Math.max(1, h.skillT);
+      const hp = h.dead ? 0 : h.hp / h.maxHp;
+      document.getElementById('hp' + h.id).style.width = (hp * 100).toFixed(1) + '%';
+      document.getElementById('hp' + h.id).className = hp < 0.3 ? 'low' : '';
+      document.getElementById('sh' + h.id).style.width = (Math.min(1 - hp, h.shield / h.maxHp) * 100).toFixed(1) + '%';
+      const sk = document.getElementById('sk' + h.id); sk.style.width = ((1 - h.skillT / M.skMax[h.id]) * 100).toFixed(0) + '%'; sk.className = h.skillT <= 0 ? 'ready' : '';
+      if (full || sim.tick % 5 === 0) {
+        el.classList.toggle('dead', !!h.dead);
+        el.classList.toggle('hit', h.hitT != null && sim.tick - h.hitT < 3);
+        document.getElementById('kd' + h.id).textContent = `${h.st.k}/${h.st.d}/${h.st.a}`;
+        document.getElementById('it' + h.id).textContent = h.itemLv ? '★'.repeat(h.itemLv) : '';
+        document.getElementById('rs' + h.id).textContent = h.dead ? Math.ceil((h.respawnAt - sim.tick) / G.TPS) : '';
+      }
+    }
     if (full || sim.tick % 5 === 0) {
-      document.getElementById('mHeroes').innerHTML = [0, 1].map(t => `<div class="heroes-row" style="margin-bottom:6px">${sim.heroes.filter(h => h.team === t).map(h => `
-        <div class="hc ${h.dead ? 'dead' : ''}" style="box-shadow:inset 0 -3px 0 ${SIDE_COLORS[t]}">${glyph(h.def, 32)}<b>${esc(h.player.name)}</b>
-        <span class="dim">${h.def.name}${h.itemLv ? ` <span class="gold">★${h.itemLv}</span>` : ''}</span><span>${h.st.k}/${h.st.d}/${h.st.a}${h.dead ? ` <span class="red">${Math.ceil((h.respawnAt - sim.tick) / G.TPS)}초</span>` : ''}</span></div>`).join('')}</div>`).join('');
       document.getElementById('mFeed').innerHTML = sim.feed.slice(-40).reverse().map(f => {
         const s = Math.floor(f.t / G.TPS);
         return `<div style="${f.big ? 'font-weight:700' : ''}"><span class="dim">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span> <span style="color:${SIDE_COLORS[f.team]}">■</span> ${esc(f.text)}</div>`;
@@ -557,7 +581,7 @@
       ${mvp ? mvpCard(mvp, res) : ''}
       <p class="dim">다른 경기: ${others.map(r => `${esc(G.team(app.st, r.winner).name)} 승`).join(', ') || '없음'}</p>
       <button class="primary" data-act="toHome">계속</button>${statsTable(res, M.sa, M.sb)}</div>`;
-    drawMatch(true);
+    drawMatch(true); document.getElementById('mResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function playOtherMatches() {
     const st = app.st, me = human(), out = [];

@@ -175,6 +175,33 @@
     else { x.fillStyle = '#b9b2a8'; x.fillRect(X + 2, Y - 2, 2, 1); }
     if (m.hitT != null && m.hitT === m._lastTick) { x.fillStyle = 'rgba(255,255,255,0.7)'; x.fillRect(X - 2, Y - 4, 4, 6); }
   }
+  // 3x5 도트 숫자 (버퍼 좌표). k=2면 두 배 굵기
+  const DIG = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001010010', '111101111101111', '111101111001111'];
+  function pixNum(x, s, cx, cy, col, k = 1) {
+    const w = s.length * 4 * k - k, X0 = Math.round(cx - w / 2), Y0 = Math.round(cy);
+    for (const pass of [0, 1]) {
+      x.fillStyle = pass ? col : '#0b0a0c';
+      for (let i = 0; i < s.length; i++) { const g = DIG[+s[i]]; if (!g) continue;
+        for (let p = 0; p < 15; p++) if (g[p] === '1') { const px = X0 + i * 4 * k + (p % 3) * k, py = Y0 + Math.floor(p / 3) * k;
+          if (pass) x.fillRect(px, py, k, k); else x.fillRect(px - 1, py - 1, k + 2, k + 2); } }
+    }
+  }
+  // 미니맵: 전체 다리와 현재 화면 범위 (화면 좌표, 아래 심연 띠 위)
+  function minimap(ctx, sim, colors, list, camL, VW, BW, now) {
+    const cw = ctx.canvas.width, ch = ctx.canvas.height, MW = 300, MH = 14, X0 = Math.round(cw / 2 - MW / 2), Y0 = ch - MH - 10, k = MW / BW;
+    ctx.fillStyle = 'rgba(11,10,12,0.85)'; ctx.fillRect(X0 - 4, Y0 - 4, MW + 8, MH + 8);
+    ctx.fillStyle = '#3a332d'; ctx.fillRect(X0, Y0 + MH / 2 - 1, MW, 2);
+    for (const s of sim.units) if (s.type === 'struct') {
+      const X = Math.round(X0 + s.x / PX * k); ctx.fillStyle = s.alive ? colors[s.team] : '#4a423a';
+      const w = s.kind === 'core' ? 6 : 4; ctx.fillRect(X - w / 2, Y0 + MH / 2 - w / 2, w, w);
+    }
+    for (const { u, bx } of list) {
+      const X = Math.round(X0 + bx * k), w = u.type === 'hero' ? 3 : 1;
+      ctx.fillStyle = u.type === 'hero' ? colors[u.team] : G.hexA(colors[u.team], 0.6);
+      ctx.fillRect(X - 1, Y0 + (u.type === 'hero' ? 2 + (u.id % 3) * 3 : MH / 2), w, w);
+    }
+    ctx.strokeStyle = '#ece6d8'; ctx.lineWidth = 1; ctx.strokeRect(Math.round(X0 + camL * k) + 0.5, Y0 - 1.5, Math.round(VW * k) - 1, MH + 3);
+  }
   function hpBar(x, X, Y, w, pct, col, sh = 0, h = 2) {
     X = Math.round(X); Y = Math.round(Y);
     x.fillStyle = '#0b0a0c'; x.fillRect(X - 1, Y - 1, w + 2, h + 2);
@@ -223,6 +250,7 @@
         F.shake = Math.max(F.shake, big ? 12 : 7);
         F.flash = big ? 1 : 0.35;
         if (big) F.slowUntil = now + 1600;
+        F.focus = { x: bx, until: now + (big ? 2400 : 1200) };
         F.banners.push({ txt: big ? '코어 파괴' : e.kind === 'inner' ? '2차 포탑 파괴' : '1차 포탑 파괴', sub: sim.teams[e.team].spec.name, col: colors[e.team], born: now, dur: big ? 2600 : 1500 });
       } else if (e.k === 'skill') {
         burst(F, bx, by - 6, colors[e.team], 6, 0.7, 300);
@@ -396,13 +424,34 @@
     }
     x.globalAlpha = 1;
 
+    // 데미지 숫자: 버퍼에 도트 숫자로 (전장과 같은 픽셀 크기)
+    F.nums = F.nums.filter(n => now - n.born < 700);
+    for (const n of F.nums) { const t = (now - n.born) / 700; x.globalAlpha = 1 - t * t; pixNum(x, String(n.v), n.x / PX, (n.y + PAD) / PX - 8 - t * 11, n.col, n.big ? 2 : 1); }
+    x.globalAlpha = 1;
+    // ---- 카메라: 영웅 무리를 따라감 (Z배 확대) ----
+    const Z = opts.zoom || PX, VW = Math.min(BW, Math.round(ctx.canvas.width / Z));
+    let camL = 0;
+    if (VW < BW) {
+      const hs = list.filter(o => o.u.type === 'hero');
+      let tgt = F.camT ?? BW / 2;
+      if (hs.length) { const xs = hs.map(o => o.bx).sort((a, b) => a - b); tgt = (xs[0] + xs[xs.length - 1]) / 2 * 0.5 + hs.reduce((a, o) => a + o.bx, 0) / hs.length * 0.5; }
+      if (F.focus && now < F.focus.until) tgt = F.focus.x;
+      F.camT = tgt;
+      if (F.cam == null) F.cam = tgt;
+      F.cam += (tgt - F.cam) * Math.min(1, dtp * 0.0035);
+      F.cam = Math.max(VW / 2, Math.min(BW - VW / 2, F.cam));
+      camL = Math.round((F.cam - VW / 2) * Z) / Z;
+    }
+    const SX = bx => (bx - camL) * Z;
     // ---- 화면으로 확대 (흔들림 포함) ----
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#0c0a10'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     F.shake *= Math.pow(0.86, dtp / 16);
     const sx = F.shake > 0.5 ? Math.round((Math.random() - 0.5) * F.shake) * PX : 0, sy = F.shake > 0.5 ? Math.round((Math.random() - 0.5) * F.shake) * PX : 0;
-    ctx.drawImage(F.buf, sx, sy, BW * PX, BH * PX);
+    const T0 = Z > PX ? (opts.top || 0) : 0;
+    ctx.drawImage(F.buf, camL, T0, VW, BH - T0, sx, sy, VW * Z, (BH - T0) * Z);
+    if (Z > PX) minimap(ctx, sim, colors, list, camL, VW, BW, now);
     if (F.flash > 0.01) { ctx.fillStyle = `rgba(255,245,220,${F.flash})`; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); F.flash *= Math.pow(0.85, dtp / 16); }
 
     // ---- 글자 층 (도트 글꼴, 1배) ----
@@ -415,14 +464,12 @@
     const placed = [];
     for (const { u, bx, by } of list.slice().sort((a, b) => b.by - a.by)) {
       if (u.type !== 'hero' || opts.noNames) continue;
-      const nx = bx * PX, ny = by * PX + 34;
+      const nx = SX(bx), ny = (by - T0) * Z + 10 * Z + 6;
+      if (nx < -30 || nx > ctx.canvas.width + 30) continue;
       if (placed.some(([px, py]) => Math.abs(px - nx) < 44 && Math.abs(py - ny) < 13)) continue;
       placed.push([nx, ny]); txt(u.player.name, nx + sx, ny + sy, u.team ? '#ffc9c2' : '#cfe0ff', 12);
     }
-    for (const f of sim.fx) if (f.kind === 'skill') txt(f.name, f.x + sx, f.y + PAD - 44 - (12 - f.ttl) * 1.5 + sy, '#fff4d8', 12);
-    F.nums = F.nums.filter(n => now - n.born < 700);
-    for (const n of F.nums) { const t = (now - n.born) / 700; ctx.globalAlpha = 1 - t * t; txt(String(n.v), n.x + sx, n.y + PAD - t * 22 + sy, n.col, n.big ? 24 : 12, true); }
-    ctx.globalAlpha = 1;
+    for (const f of sim.fx) if (f.kind === 'skill') txt(f.name, SX(f.x / PX) + sx, ((f.y + PAD) / PX - 30 - T0) * Z - (12 - f.ttl) * 1.5 + sy, '#fff4d8', 12);
     // 킬 알림 (오른쪽 위)
     F.kills = F.kills.filter(k => now - k.born < 4000);
     F.kills.forEach((k, i) => {
@@ -458,24 +505,29 @@
     const cw = ctx.canvas.width, chh = ctx.canvas.height, t = 1 - (I.until - now) / I.dur;
     const inT = Math.min(1, t / 0.18), outT = t > 0.82 ? (t - 0.82) / 0.18 : 0;
     ctx.fillStyle = `rgba(8,7,9,${0.92 * (1 - outT)})`; ctx.fillRect(0, 0, cw, chh);
+    ctx.save(); ctx.translate(0, Math.round((chh - 300) / 2));
     for (let s = 0; s < 2; s++) {
       const dir = s ? 1 : -1, off = (1 - inT) * cw * 0.5 * dir + outT * cw * 0.5 * dir;
       const xc = (s ? cw * 0.75 : cw * 0.25) + off, sp = I.specs[s];
       ctx.textAlign = 'center';
-      ctx.font = `bold 24px ${G.PIXEL_FONT}`; ctx.fillStyle = colors[s]; ctx.fillText(sp.name, xc, 60);
-      ctx.font = `12px ${G.PIXEL_FONT}`; ctx.fillStyle = '#9c9484'; ctx.fillText(G.TACTICS[sp.tactic]?.label || '', xc, 80);
+      ctx.font = `bold 24px ${G.PIXEL_FONT}`; ctx.fillStyle = colors[s]; ctx.fillText(sp.name, xc, 50);
+      ctx.font = `12px ${G.PIXEL_FONT}`; ctx.fillStyle = '#9c9484'; ctx.fillText(G.TACTICS[sp.tactic]?.label || '', xc, 70);
       sp.picks.forEach((p, i) => {
-        const X = xc - 140 + i * 56, Y = 110, im = G.heroImg(p.heroId), def = G.HERO_BY_ID[p.heroId];
-        ctx.fillStyle = '#0b0a0c'; ctx.fillRect(X - 2, Y - 2, 52, 52);
-        ctx.fillStyle = colors[s]; ctx.fillRect(X - 2, Y - 2, 52, 2); ctx.fillRect(X - 2, Y + 48, 52, 2);
-        if (im) ctx.drawImage(im, X, Y, 48, 48); else { ctx.fillStyle = ROLE_COLOR[def.role]; ctx.fillRect(X, Y, 48, 48); }
-        ctx.font = `12px ${G.PIXEL_FONT}`; ctx.fillStyle = '#ece6d8'; ctx.fillText(def.name, X + 24, Y + 66);
-        ctx.fillStyle = '#9c9484'; ctx.fillText(p.player.name, X + 24, Y + 82);
+        const X = xc - 200 + i * 80, Y = 96, un = G.unitImg(p.heroId), im = G.heroImg(p.heroId), def = G.HERO_BY_ID[p.heroId];
+        const pop = Math.max(0, Math.min(1, (t - 0.12 - i * 0.05) / 0.1)), dy = Math.round((1 - pop) * 24);
+        ctx.globalAlpha = pop * (1 - outT);
+        ctx.fillStyle = G.hexA(colors[s], 0.18); ctx.fillRect(X + 4, Y + 92, 72, 6);
+        ctx.fillStyle = colors[s]; ctx.fillRect(X + 10, Y + 96, 60, 2);
+        if (un) { ctx.save(); ctx.imageSmoothingEnabled = false; if (s) { ctx.translate(2 * X + 80, 0); ctx.scale(-1, 1); } ctx.drawImage(un, 0, 0, 24, 32, X + 4, Y + dy, 72, 96); ctx.restore(); }
+        else if (im) ctx.drawImage(im, X + 16, Y + 40 + dy, 48, 48);
+        ctx.font = `bold 12px ${G.PIXEL_FONT}`; ctx.fillStyle = '#ece6d8'; ctx.fillText(def.name, X + 40, Y + 118);
+        ctx.font = `12px ${G.PIXEL_FONT}`; ctx.fillStyle = '#9c9484'; ctx.fillText(p.player.name, X + 40, Y + 134);
+        ctx.globalAlpha = 1;
       });
     }
     ctx.globalAlpha = 1 - outT;
-    ctx.font = `bold 24px ${G.PIXEL_FONT}`; ctx.fillStyle = '#ff6a1f'; ctx.textAlign = 'center'; ctx.fillText('VS', cw / 2, 140);
-    ctx.globalAlpha = 1;
+    ctx.font = `bold 24px ${G.PIXEL_FONT}`; ctx.fillStyle = '#ff6a1f'; ctx.textAlign = 'center'; ctx.fillText('VS', cw / 2, 160);
+    ctx.globalAlpha = 1; ctx.restore();
   }
   function drawOutro(ctx, O, colors, now, txt) {
     const cw = ctx.canvas.width, chh = ctx.canvas.height, t = Math.min(1, (now - O.born) / 500);
