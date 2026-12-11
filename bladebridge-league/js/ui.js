@@ -20,7 +20,7 @@
 
   // ---------- 공용 조각 ----------
   // 영웅 초상화(역할색 테두리). 이미지가 없으면 onerror로 지워져 글자가 보임
-  const glyph = (h, size = 34) => `<span class="glyph" title="${h.name}" style="background:${G.ROLE_COLOR[h.role]};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.44)}px;position:relative;overflow:hidden;flex:none">${h.glyph}<img src="${G.HERO_IMG_DIR || 'img/heroes/'}${h.id}.webp" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);border-radius:50%;object-fit:cover"></span>`;
+  const glyph = (h, size = 34) => `<span class="glyph" title="${h.name}" style="background:${G.ROLE_COLOR[h.role]};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.44)}px;position:relative;overflow:hidden;flex:none">${h.glyph}<img src="${G.HERO_IMG_DIR || 'img/heroes/'}${h.id}.webp" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;left:0;top:0;width:100%;height:calc(100% - 3px);object-fit:cover;object-position:top"></span>`;
   const sbar = v => `<span class="statbar"><i style="width:${Math.min(100, v)}%;background:${v >= 70 ? '#7fc97f' : v >= 50 ? '#ece6d8' : '#6f685b'}"></i></span>${Math.round(v)}`;
   const roleLabel = r => G.ROLES[r].label;
   function skillText(h) {
