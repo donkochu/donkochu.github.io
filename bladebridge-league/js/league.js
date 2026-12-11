@@ -668,7 +668,7 @@
         const fa = G.freeAgents(st).sort((a, b) => G.overall(b) - G.overall(a)), room = aiCap(t) - payOf(st, t);
         const p = fa.find(x => G.signFee(x) <= t.budget && G.salaryOf(x) <= room) || fa.sort((a, b) => G.salaryOf(a) - G.salaryOf(b))[0]; // 상한을 넘으면 가장 싼 선수로라도 6명을 맞춘다(이적 시장이 돌게)
         if (!p) break;
-        t.budget -= Math.min(t.budget, G.signFee(p)); p.teamId = t.id; t.roster.push(p.id); p.contract = 2;
+        t.budget -= Math.min(t.budget, G.signFee(p)); p.teamId = t.id; t.roster.push(p.id); p.contract = 2; p.salary = G.salaryOf(p);
         if (t.roster.length <= ROSTER_MIN) news.push(`${t.name}, 빈자리에 ${p.name} 영입`);
       }
     }
@@ -676,6 +676,9 @@
     st.offseasonNews = news;
   }
   G.newSeason = function (st) {
+    // 비시즌 패치 되돌림: 누적 조정 폭의 1/4을 1.0 쪽으로 돌린다(여러 해가 지나도 성능 배율이 한쪽 끝에 몰리지 않게)
+    let eased = 0;
+    for (const id in (st.patch || {})) { const v = st.patch[id], n = Math.round((1 + (v - 1) * 0.75) * 100) / 100; if (n !== v) eased++; if (Math.abs(n - 1) < 0.005) delete st.patch[id]; else st.patch[id] = n; }
     const patchNotes = G.makePatch(st);
     st.lastPatch = { season: st.season + 1, week: 0, items: patchNotes.items || [] };
     offseason(st);
@@ -699,6 +702,7 @@
     for (const text of st.offseasonNews || []) st.news.push({ week: 0, text, off: true });
     dealSponsors(st);
     st.news.push({ week: 0, text: patchNotes.length ? `시즌 개막 패치: 영웅 ${patchNotes.length}명 조정` : '시즌 개막 패치: 변경 없음' });
+    if (eased) st.news.push({ week: 0, text: `비시즌 조정: 지난 패치로 바뀐 영웅 ${eased}명의 성능을 기본값 쪽으로 1/4 되돌림`, off: true });
     // 비시즌 자유계약 선수는 사람이 개막 주에 먼저 볼 수 있고, AI는 개막 주 경기가 끝날 때(endWeek) 움직인다
   };
 
@@ -707,8 +711,8 @@
   // 선수가 5명 미만인 구단은 경기 전에 가장 싼 자유계약 선수를 빚으로라도 채운다(경기가 멈추지 않게)
   function ensureFive(st, t) {
     while (t.roster.length < ROSTER_MIN) {
-      const p = G.freeAgents(st).sort((a, b) => a.salary - b.salary)[0]; if (!p) break;
-      t.budget -= G.signFee(p); p.teamId = t.id; t.roster.push(p.id); p.contract = 1;
+      const p = G.freeAgents(st).sort((a, b) => G.salaryOf(a) - G.salaryOf(b))[0]; if (!p) break;
+      t.budget -= G.signFee(p); p.teamId = t.id; t.roster.push(p.id); p.contract = 1; p.salary = G.salaryOf(p);
       st.news.push({ week: st.week, text: `${t.name}, 선수가 모자라 ${p.name} 긴급 계약` });
     }
   }

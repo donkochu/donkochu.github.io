@@ -32,7 +32,7 @@
     }
     const r = G.ACTS[type](app.st, G.humanTeam(app.st), args); if (r.msg) app.flash = esc(r.msg); if (r.ok && after) after(); save(); render();
   }
-  function save() { if (!app.st || app.online) return; try { app.st.savedAt = Date.now(); localStorage.setItem(SLOT_KEY(app.slot), JSON.stringify(app.st)); } catch (e) { console.warn(e); } }
+  function save() { if (!app.st || app.online) return; try { app.st.savedAt = Date.now(); localStorage.setItem(SLOT_KEY(app.slot), JSON.stringify(app.st)); app.saveErr = false; } catch (e) { console.warn(e); if (!app.saveErr) { app.saveErr = true; app.flash = '저장하지 못했습니다. 브라우저 저장 공간이 꽉 찼을 수 있습니다. 다른 저장 슬롯을 지우거나 사이트 데이터 용량을 확인하세요.'; } } }
   // 저장이 깨졌으면 { broken: true } (슬롯 화면에 '손상된 저장'으로 보이고 지울 수 있음)
   function loadSlot(i) { let s; try { s = localStorage.getItem(SLOT_KEY(i)); } catch (e) { return null; } if (!s) return null; try { const st = JSON.parse(s); return st && Array.isArray(st.teams) && st.teams.length && st.players && st.schedule ? st : { broken: true }; } catch (e) { return { broken: true }; } }
   const slotsInfo = () => SLOTS.map(i => ({ i, st: loadSlot(i) }));
@@ -570,12 +570,12 @@
   }
   // 시즌 개막: 비시즌에 일어난 일 → 개막 패치 → 스폰서 → 시작
   function openingScreen() {
-    const st = app.st, t = human(), from = st.news.map(n => /^(시즌 \d+ (봄 시즌 )?개막|여름 시즌 개막)/.test(n.text)).lastIndexOf(true), news = st.news.filter((n, i) => i > from || n.off).map(n => n.text).filter(x => !/개막/.test(x));
-    const rookies = G.freeAgents(st).filter(p => p.age <= 18).length;
+    const st = app.st, t = human(), from = st.news.map(n => /^(시즌 \d+ (봄 시즌 )?개막|여름 시즌 개막)/.test(n.text)).lastIndexOf(true), news = st.news.filter((n, i) => i > from || n.off).map(n => n.text).filter(x => !/^(시즌 \d+ (봄 시즌 )?개막|여름 시즌 개막|시즌 개막 패치)/.test(x));
+    const rookies = G.freeAgents(st).filter(p => p.age <= 19 && !(p.career && p.career.games)).length;
     return `<div class="panel opening"><div class="op-h"><span class="dim">시즌 ${st.season}</span><h2>${phaseLabel(st)} 개막</h2></div>
       ${G.phaseOf(st) === 'summer' ? `<h3>우리 구단 봄 시즌</h3>${ourYear(st, t)}` : st.season > 1 ? `<h3>지난 시즌 우리 구단</h3>${ourYear(st, t, st.season - 1, false)}` : ''}
-      <div class="op-grid"><div><h3>${G.phaseOf(st) === 'summer' ? '봄 시즌 이후' : '비시즌'}</h3><ul class="news">${news.map(x => `<li>${esc(x)}</li>`).join('') || '<li class="dim">변동 없음</li>'}</ul>
-        <p class="dim">자유계약 시장 ${G.freeAgents(st).length}명 (18세 이하 ${rookies}명) · 개막 주는 이적 기간</p></div>
+      <div class="op-grid"><div><h3>${G.phaseOf(st) === 'summer' ? '봄 시즌 이후' : '비시즌'}</h3><ul class="news">${news.map(x => `<li${/선수가 \d명입니다/.test(x) ? ' class="red"' : ''}>${esc(x)}</li>`).join('') || '<li class="dim">변동 없음</li>'}</ul>
+        <p class="dim">자유계약 시장 ${G.freeAgents(st).length}명 (경기 경험 없는 신인 ${rookies}명) · 개막 주는 이적 기간</p></div>
       <div>${patchCard() || (G.phaseOf(st) === 'summer' ? '<h3>밸런스 패치</h3><p class="dim">여름 개막에는 패치가 없습니다. 봄 시즌 중 패치가 그대로 이어집니다.</p>' : '<h3>개막 패치</h3><p class="dim">이번 개막에는 조정된 영웅이 없습니다.</p>')}</div></div>
       ${sponsorCard()}
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button data-tab="market">이적시장 먼저 보기</button><button class="primary" data-act="closeOpening">${phaseLabel(st)} 시작 ▶</button></div></div>`;
@@ -1261,8 +1261,8 @@
       case 'toHome': window.scrollTo(0, 0); cancelAnimationFrame(app.match?.raf); app.match = null; app.draft = null; app.screen = 'main'; app.tab = 'home'; return render();
       case 'skipWeek': { const before = app.online ? null : snapWeek(); return doAct(st => { G.playWeek(st, human().id); G.endWeek(st); if (before) makeReport(before, null); }); }
       case 'closeReport': app.report = null; return render();
-      case 'nextStage': app.report = null; if (app.online) return hostStep(); return doAct(st => { if (st.splitOver) { G.nextStage(st); if (G.phaseOf(st) === 'summer') { app.opening = true; st.openingPending = true; } } });
-      case 'newSeason': app.report = null; if (app.online) return hostStep(); return doAct(st => { if (st.seasonOver) { G.newSeason(st); app.opening = true; st.openingPending = true; } });
+      case 'nextStage': app.report = null; window.scrollTo(0, 0); if (app.online) return hostStep(); return doAct(st => { if (st.splitOver) { G.nextStage(st); if (G.phaseOf(st) === 'summer') { app.opening = true; st.openingPending = true; } } });
+      case 'newSeason': app.report = null; window.scrollTo(0, 0); if (app.online) return hostStep(); return doAct(st => { if (st.seasonOver) { G.newSeason(st); app.opening = true; st.openingPending = true; } });
       case 'skipToEnd': app.report = null; return doAct(st => { const me = G.humanTeam(st); let g = 0; while (g++ < 20 && !st.seasonOver && !G.isSplit(st)) { if ((st.schedule[st.week] || []).some(m => m.includes(me.id))) break; G.playWeek(st, me.id); G.endWeek(st); } });
       case 'closeGuide': if (app.st && app.st.guide) { app.st.guide.on = false; save(); } return render();
       case 'closeOpening': app.opening = false; if (app.st) { delete app.st.openingPending; save(); } window.scrollTo(0, 0); return render();
