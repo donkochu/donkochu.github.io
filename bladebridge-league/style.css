@@ -482,3 +482,12 @@ select option { background: var(--panel); color: var(--text); }
 .rs-notes h3 { margin-top: 10px; } .rs-notes p { margin: 6px 0; line-height: 1.6; }
 .rs-set { font-size: 14px; color: var(--text); letter-spacing: 1px; margin-top: 2px; text-shadow: none; }
 .dhead .d-leave { float: left; margin-right: 10px; font-size: 11px; padding: 4px 10px 6px; }
+/* 연간 구조: 포인트·연간 결산 */
+.pts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.pt { display: flex; align-items: center; gap: 6px; background: var(--bg2); padding: 6px 10px; clip-path: var(--cut); }
+.pt b { margin-left: auto; font-size: 15px; } .pt.me { box-shadow: inset 3px 0 0 var(--accent); }
+.yr { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 12px; }
+.yr-i { display: flex; align-items: center; gap: 6px; background: var(--bg2); padding: 8px 12px; clip-path: var(--cut); }
+.us-tag { font-size: 11px; background: var(--accent); color: var(--ink); padding: 1px 6px 2px; margin: 0 8px; text-shadow: none; vertical-align: middle; }
+button.primary:disabled { background: var(--panel3); color: var(--dim); box-shadow: none; }
+.ctl .legend { font-size: 11px; align-self: center; margin-left: 8px; }

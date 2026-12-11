@@ -158,7 +158,8 @@
     for (let i = 0; i < 50; i++) {
       const c = CITY[Math.floor(rng() * CITY.length)];
       const n = c + ' ' + MASCOT[Math.floor(rng() * MASCOT.length)];
-      if (![...used].some(u => u.startsWith(c + ' '))) { used.add(n); return n; }
+      const m = n.slice(c.length + 1);
+      if (![...used].some(u => u.startsWith(c + ' ') || u.endsWith(' ' + m))) { used.add(n); return n; } // 도시·별명 둘 다 겹치지 않게
     }
     return '무명 구단';
   };
