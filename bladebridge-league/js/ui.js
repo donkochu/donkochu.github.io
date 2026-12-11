@@ -305,7 +305,11 @@
     const t = human(), ps = t.roster.map(id => app.st.players[id]);
     const pay = ps.reduce((a, p) => a + p.salary, 0);
     return `<div class="panel"><h2>로스터 (${ps.length}/${G.ROSTER_MAX})</h2>
-      <p class="dim">위 5명 주전 · 주급 합계 <b class="gold">${pay}G</b> / 주</p>
+      <div class="lineup starters">${ps.slice(0, 5).map(p => { const hid = G.topHeroes(p, 1)[0]?.[0], h = hid && G.HERO_BY_ID[hid];
+        return `<div class="lu" style="--rc:${G.ROLE_COLOR[p.role] || '#888'}"><div class="lu-stage">${h ? unitPic(h, 3) : ''}<span class="lu-ovr">${ovr(G.overall(p))}</span></div>
+          <b>${esc(p.name)}</b><span>${roleBadge(p.role)} <span class="dim">${p.age}세</span></span><div style="min-height:20px">${traitTags(p)}</div>
+          <div class="lu-m"><i style="width:${p.condition}%;background:var(--green)"></i></div><span class="dim" style="font-size:11px">컨디션 ${Math.round(p.condition)}</span></div>`; }).join('')}</div>
+      <p class="dim" style="margin-top:12px">위 5명 주전 · 주급 합계 <b class="gold">${pay}G</b> / 주</p>
       <div style="overflow:auto"><table>${playerHead('<th></th>', true)}${ps.map((p, i) => playerRow(p, i, { order: true })).join('')}</table></div>
       <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>판단력</b> 빠질 타이밍, 스킬 대상, 여러 명 맞히기. <b>팀워크</b> 같은 적 같이 치기. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 스폰서 300G/주, 승리 500G, 패배 200G.</p></details>
       ${traitDict()}

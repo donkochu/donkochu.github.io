@@ -239,3 +239,7 @@ button.big { font-size: 16px; padding: 12px 28px; }
 .hc-st b { font-size: 12px; color: var(--text); }
 .faces { gap: 0; margin-top: 8px; padding-bottom: 4px; background: radial-gradient(ellipse 45% 10% at 50% 94%, rgba(0,0,0,0.65), transparent); }
 .faces .unitpic { margin: 0 -4px; }
+.lineup.starters { margin-bottom: 6px; }
+.lu-stage { position: relative; }
+.lu-ovr { position: absolute; right: 6px; top: 6px; }
+.lu .tag { font-size: 10px; }
