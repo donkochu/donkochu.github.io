@@ -60,21 +60,24 @@
     return rounds.concat(rounds.map(wk => wk.map(([a, b]) => [b, a]))); // 더블 라운드로빈
   }
 
-  G.newLeague = function ({ teamName, seed, humans = 1, teamCount = 6 }) {
+  G.DIFFICULTY = { easy: { label: '쉬움', ai: -5 }, normal: { label: '보통', ai: 0 }, hard: { label: '어려움', ai: 5 } };
+  G.newLeague = function ({ teamName, seed, humans = 1, teamCount = 6, teamColor, mark, shape, difficulty = 'normal' }) {
     seed = seed ?? Math.floor(Math.random() * 1e9);
     const rng = G.makeRng(seed);
     const usedN = new Set(), usedT = new Set(teamName ? [teamName] : []);
-    const st = { version: 1, seed, season: 1, week: 0, teams: [], players: {}, schedule: [], results: [], news: [], rngState: seed };
+    const st = { version: 1, seed, season: 1, week: 0, teams: [], players: {}, schedule: [], results: [], news: [], rngState: seed, difficulty };
+    const aiCols = G.TEAM_COLORS.filter(c => c !== teamColor), aiOff = (G.DIFFICULTY[difficulty] || G.DIFFICULTY.normal).ai;
     for (let i = 0; i < teamCount; i++) {
       const human = i < humans;
       const t = {
-        id: 't' + i, name: i === 0 && teamName ? teamName : G.makeTeamName(rng, usedT), color: G.TEAM_COLORS[i % G.TEAM_COLORS.length],
+        id: 't' + i, name: i === 0 && teamName ? teamName : G.makeTeamName(rng, usedT), color: i === 0 && teamColor ? teamColor : (teamColor ? aiCols[(i - 1) % aiCols.length] : G.TEAM_COLORS[i % G.TEAM_COLORS.length]),
+        mark: i === 0 ? mark : undefined, shape: i === 0 ? shape : ['shield', 'round', 'banner'][i % 3],
         human, budget: 2500, tactic: 'balanced', roster: [], train: {}, w: 0, l: 0, kd: 0, towers: 0,
       };
       // 역할별 한 명씩 + 랜덤 1명. 사람 팀은 약간 낮은 평균에서 시작(성장 재미)
       const roles = ['TANK', 'FIGHTER', 'ASSASSIN', 'MARKSMAN', 'MAGE', 'SUPPORT'];
       for (const r of roles) {
-        const tier = (human ? 48 : 46 + ri(rng, 0, 10));
+        const tier = (human ? 48 : 46 + aiOff + ri(rng, 0, 10));
         const p = makePlayer(rng, usedN, tier, r); p.teamId = t.id; st.players[p.id] = p; t.roster.push(p.id);
       }
       st.teams.push(t);

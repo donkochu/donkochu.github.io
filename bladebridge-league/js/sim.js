@@ -10,6 +10,7 @@
   ];
   const WAVE_EVERY = 300, ITEM_COST = 450, ITEM_MAX = 6;
   G.TPS = TPS; G.MAP = MAP;
+  G.TUNE = G.TUNE || { respawn0: 150, respawnPerMin: 60, heroDmg: 0.85 }; // 경기 템포 조정값
 
   function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
   function clampY(y) { return Math.max(MAP.CY - MAP.HALF, Math.min(MAP.CY + MAP.HALF, y)); }
@@ -175,6 +176,7 @@
       if (src && src.type === 'hero' && dst.type === 'hero' && G.COUNTER) amount *= 1 + (G.COUNTER_K || 0) * (G.COUNTER[src.def.id]?.[dst.def.id] || 0);
       if (src && src.syn) amount *= src.syn;
       if (this.hasTrait(dst, 'sturdy')) amount *= 0.95;
+      if (src && src.type === 'hero' && dst.type === 'hero') amount *= G.TUNE.heroDmg;
       let dmg = amount * 100 / (100 + dst.armor);
       if (dst.shield > 0) { const a = Math.min(dst.shield, dmg); dst.shield -= a; dmg -= a; }
       dst.hp -= dmg;
@@ -210,7 +212,7 @@
     kill(src, dst) {
       if (dst.type === 'hero') {
         dst.dead = true; dst.hp = 0; dst.st.d++; dst.shield = 0; dst.retreating = false; dst.target = null;
-        dst.respawnAt = this.tick + 100 + Math.floor(this.tick / 600) * 30;
+        dst.respawnAt = this.tick + (G.TUNE.respawn0) + Math.floor(this.tick / 600) * (G.TUNE.respawnPerMin);
         let killer = src && src.type === 'hero' ? src : null;
         const assists = [];
         let lastT = -1;

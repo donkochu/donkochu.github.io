@@ -1,7 +1,11 @@
 // 화면 UI (빌드 도구 없는 순수 JS)
 (function (G) {
-  const SAVE_KEY = 'bladebridge_league_v1';
-  const app = { st: null, tab: 'home', screen: 'start', draft: null, match: null, hover: null, flash: '' };
+  const OLD_KEY = 'bladebridge_league_v1', SLOT_KEY = i => 'bladebridge_slot_' + i, SET_KEY = 'bladebridge_settings', SLOTS = [1, 2, 3];
+  const app = { st: null, tab: 'home', screen: 'boot', draft: null, match: null, hover: null, flash: '', slot: 1, back: 'menu', overlay: null };
+  const MENU_SCREENS = new Set(['title', 'menu', 'newgame', 'slots', 'settings', 'help', 'credits', 'online']);
+  try { const o = localStorage.getItem(OLD_KEY); if (o && !localStorage.getItem(SLOT_KEY(1))) localStorage.setItem(SLOT_KEY(1), o); } catch (e) { /* 저장소 없음 */ }
+  try { Object.assign(G.SETTINGS, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { /* 기본값 */ }
+  const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(G.SETTINGS)); } catch (e) { /* 무시 */ } };
   const $app = document.getElementById('app');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const SIDE_COLORS = ['#3f86ff', '#ff4a3d'];
@@ -15,8 +19,11 @@
     }
     const msg = fn(app.st); if (msg) app.flash = esc(msg); save(); render();
   }
-  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(app.st)); } catch (e) { console.warn(e); } }
-  function load() { try { const s = localStorage.getItem(SAVE_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+  function save() { if (!app.st || app.online) return; try { app.st.savedAt = Date.now(); localStorage.setItem(SLOT_KEY(app.slot), JSON.stringify(app.st)); } catch (e) { console.warn(e); } }
+  function loadSlot(i) { try { const s = localStorage.getItem(SLOT_KEY(i)); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+  const slotsInfo = () => SLOTS.map(i => ({ i, st: loadSlot(i) }));
+  const latestSlot = () => { const s = slotsInfo().filter(x => x.st).sort((a, b) => (b.st.savedAt || 0) - (a.st.savedAt || 0))[0]; return s ? s.i : null; };
+  function openSlot(i) { const st = loadSlot(i); if (!st) return; app.slot = i; app.st = st; app.online = null; app.screen = 'main'; app.tab = 'home'; render(); }
 
   // ---------- 공용 조각 ----------
   // 영웅 초상화(역할색 테두리). 이미지가 없으면 onerror로 지워져 글자가 보임
@@ -47,16 +54,21 @@
   // ---- 구단 문장 (팀색 방패 + 머리글자) ----
   const CRESTS = {};
   function crestUrl(t) {
-    const key = t.name + t.color; if (CRESTS[key]) return CRESTS[key];
+    const ch = (t.mark || '').trim() || t.name.trim()[0] || '?', shape = t.shape || 'shield';
+    const key = ch + t.color + shape; if (CRESTS[key]) return CRESTS[key];
     const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d');
-    const rows = [[3, 20], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [3, 21], [3, 21], [4, 20], [5, 19], [6, 18], [7, 17], [8, 16], [10, 14], [11, 13]];
-    rows.forEach(([a, b], y) => { x.fillStyle = '#0b0a0c'; x.fillRect(a - 1, y + 1, b - a + 2, 1); });
-    rows.forEach(([a, b], y) => { x.fillStyle = t.color; x.fillRect(a, y + 1, b - a, 1); });
-    x.fillStyle = 'rgba(255,255,255,0.25)'; rows.slice(0, 10).forEach(([a, b], y) => x.fillRect(a, y + 1, 2, 1)); x.fillRect(3, 1, 17, 1);
-    x.fillStyle = 'rgba(0,0,0,0.25)'; rows.forEach(([a, b], y) => x.fillRect(b - 2, y + 1, 2, 1));
-    x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(5, 4, 14, 1); x.fillRect(12, 4, 1, 15);
-    x.fillStyle = '#0b0a0c'; x.font = 'bold 12px Galmuri11, monospace'; x.textAlign = 'center'; x.fillText(t.name.trim()[0], 12.5, 16);
-    x.fillStyle = '#fff'; x.fillText(t.name.trim()[0], 12, 15);
+    // 줄마다 칠할 구간 목록 [[시작, 끝], ...]
+    const rows = shape === 'round' ? Array.from({ length: 21 }, (_, y) => { const dy = y - 10, w = Math.round(Math.sqrt(Math.max(0, 108 - dy * dy))); return [[12 - w, 12 + w]]; })
+      : shape === 'banner' ? Array.from({ length: 21 }, (_, y) => y < 15 ? [[3, 21]] : [[3, 12 - (y - 14) * 1.5 | 0], [12 + (y - 14) * 1.5 | 0, 21]])
+      : [[3, 20], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [2, 22], [3, 21], [3, 21], [4, 20], [5, 19], [6, 18], [7, 17], [8, 16], [10, 14], [11, 13]].map(r => [r]);
+    const each = f => rows.forEach((segs, y) => segs.forEach(([a, b]) => b > a && f(a, b, y)));
+    each((a, b, y) => { x.fillStyle = '#0b0a0c'; x.fillRect(a - 1, y + 1, b - a + 2, 1); });
+    x.fillStyle = '#0b0a0c'; each((a, b, y) => { if (y === 0 || y === rows.length - 1) x.fillRect(a, y + (y ? 2 : 0), b - a, 1); });
+    each((a, b, y) => { x.fillStyle = t.color; x.fillRect(a, y + 1, b - a, 1); });
+    x.fillStyle = 'rgba(255,255,255,0.25)'; each((a, b, y) => { if (y < 10) x.fillRect(a, y + 1, 2, 1); });
+    x.fillStyle = 'rgba(0,0,0,0.25)'; each((a, b, y) => x.fillRect(b - 2, y + 1, 2, 1));
+    x.fillStyle = '#0b0a0c'; x.font = 'bold 12px Galmuri11, monospace'; x.textAlign = 'center'; x.fillText(ch, 12.5, 16);
+    x.fillStyle = '#fff'; x.fillText(ch, 12, 15);
     return (CRESTS[key] = c.toDataURL());
   }
   const teamOf = (name, side) => (app.st && app.st.teams.find(t => t.name === name)) || { name, color: SIDE_COLORS[side] };
@@ -118,7 +130,9 @@
 
   // ---------- 렌더 진입점 ----------
   function render() {
-    if (app.screen === 'start') return renderStart();
+    if (app.screen === 'start') app.screen = 'menu';
+    if (app.screen === 'boot') return renderBoot();
+    if (MENU_SCREENS.has(app.screen)) return renderMenuScreen();
     if (app.screen === 'draft') return renderDraft();
     if (app.screen === 'assign') return renderAssign();
     if (app.screen === 'match') return renderMatch();
@@ -138,22 +152,89 @@
       <details class="help"><summary>규칙</summary><p>구단 이름은 위 칸에 적은 이름을 씁니다. 방장이 한 주씩 경기를 돌리고, 그 전까지 각 감독이 로스터·훈련·밴픽 순서·전술을 정해 둡니다.</p></details>
       <button data-act="logout" style="font-size:12px">로그아웃</button></div>`;
   }
-  function renderStart() {
-    const has = !!load();
-    $app.innerHTML = `<div class="title-bg"><canvas id="demo" width="${G.MAP.W}" height="${G.MAP.H + 40}"></canvas></div>
-      <div class="start"><div class="panel">
-        <div class="logo">칼날다리 리그<small>E-SPORTS MANAGER</small></div>
-        <p class="dim" style="margin:14px 0 16px">외길 전장 5대5. 선수 사 오고, 굴리고, 밴픽 짜고, 벤치에서 본다.</p>
-        <label>구단 이름</label>
-        <input id="teamName" maxlength="16" placeholder="예: 우리동네 FC" value="">
-        <div class="row">
-          <button class="primary" data-act="new">새 리그 시작</button>
-          ${has ? '<button data-act="continue">이어하기</button>' : ''}
-        </div>
-        <p class="dim" style="margin-top:14px">혼자 하기 기록은 이 브라우저에만 남습니다.</p>
-      </div>${onlineStartHtml()}</div>`;
+  // ---------- 부팅(불러오기) ----------
+  function renderBoot() {
+    $app.innerHTML = `<div class="boot"><div class="logo">칼날다리 리그<small>E-SPORTS MANAGER</small></div>
+      <div class="loadbar"><i id="loadFill"></i></div><div class="dim" id="loadTxt">불러오는 중</div></div>`;
+    const ids = G.HEROES.map(h => h.id), jobs = [];
+    const img = src => new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = src; });
+    ids.forEach(id => { jobs.push(img((G.HERO_IMG_DIR || 'img/heroes/') + id + '.webp')); jobs.push(img((G.UNIT_IMG_DIR || 'img/units/') + id + '.png')); });
+    if (document.fonts) jobs.push(document.fonts.load('12px Galmuri11'), document.fonts.load('bold 12px Galmuri11'));
+    let done = 0; const t0 = performance.now();
+    jobs.forEach(j => Promise.resolve(j).then(() => { done++; const f = document.getElementById('loadFill'); if (f) f.style.width = Math.round(done / jobs.length * 100) + '%'; }));
+    Promise.all(jobs.map(j => Promise.resolve(j).catch(() => null))).then(() => {
+      const wait = Math.max(0, 700 - (performance.now() - t0));
+      setTimeout(() => { if (app.screen === 'boot') { app.screen = 'title'; render(); } }, wait);
+    });
+  }
+
+  // ---------- 타이틀·메인 메뉴·구단 만들기·저장 슬롯·설정·도움말·크레딧 ----------
+  const PALETTE = ['#3f86ff', '#ff4a3d', '#f2c14e', '#7fc97f', '#b38cf0', '#ff8fb8', '#4fd1c5', '#ff9a3c'];
+  const slotLine = x => x.st ? (() => { const t = x.st.teams.find(t => t.human) || x.st.teams[0];
+    return `${crest(t, 20, true)}<b style="color:${t.color}">${esc(t.name)}</b> <span class="dim">시즌 ${x.st.season} · ${x.st.seasonOver ? '시즌 종료' : (x.st.week + 1) + '주'} · ${t.w}승 ${t.l}패${x.st.savedAt ? ' · ' + new Date(x.st.savedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</span>`; })() : '<span class="dim">빈 슬롯</span>';
+  function renderMenuScreen() {
+    const S = app.screen, back = `<button data-act="goMenu">◀ 뒤로</button>`;
+    let inner = '';
+    if (S === 'title') {
+      inner = `<div class="title-card"><div class="logo big">칼날다리 리그<small>E-SPORTS MANAGER</small></div><div class="press">클릭하거나 아무 키나 누르세요</div></div>`;
+    } else if (S === 'menu') {
+      const last = latestSlot(), lx = last && { i: last, st: loadSlot(last) };
+      inner = `<div class="panel menu"><div class="logo">칼날다리 리그<small>E-SPORTS MANAGER</small></div>
+        <div class="menu-list">
+          ${lx ? `<button class="primary mi" data-act="continue"><b>이어하기</b><span>${slotLine(lx)}</span></button>` : ''}
+          <button class="mi ${lx ? '' : 'primary'}" data-act="goScreen" data-id="newgame"><b>새 게임</b><span class="dim">구단을 만들고 첫 시즌을 시작합니다</span></button>
+          <button class="mi" data-act="goScreen" data-id="slots"><b>불러오기</b><span class="dim">저장 슬롯 ${slotsInfo().filter(x => x.st).length}/3</span></button>
+          ${G.Online && G.Online.configured() ? `<button class="mi" data-act="goScreen" data-id="online"><b>친구와 온라인 리그</b><span class="dim">Google 계정으로 친구 리그에 참가</span></button>` : `<button class="mi" disabled><b>친구와 온라인 리그</b><span class="dim">서버 연결 준비 중</span></button>`}
+          <div class="mi-row"><button data-act="goScreen" data-id="settings">설정</button><button data-act="goScreen" data-id="help">도움말</button><button data-act="goScreen" data-id="credits">만든 사람들</button></div>
+        </div></div>`;
+    } else if (S === 'newgame') {
+      const ng = app.ng = app.ng || { name: '', mark: '', color: PALETTE[0], shape: 'shield', diff: 'normal', slot: (slotsInfo().find(x => !x.st) || { i: 1 }).i, ok: false };
+      const occupied = !!loadSlot(ng.slot);
+      inner = `<div class="panel newgame"><h2>구단 만들기</h2>
+        <div class="ng-grid"><div class="ng-prev"><img id="ngCrest" class="crest" src="${crestUrl(ngTeam())}" style="width:120px;height:120px"><b id="ngName" style="color:${ng.color}">${esc(ng.name || '우리동네 FC')}</b></div>
+        <div class="ng-form">
+          <label>구단 이름</label><input id="teamName" data-ng="name" maxlength="16" placeholder="예: 우리동네 FC" value="${esc(ng.name)}">
+          <label>문장 글자 <span class="dim">(한 글자, 비우면 이름 첫 글자)</span></label><input data-ng="mark" maxlength="1" style="width:60px" value="${esc(ng.mark)}">
+          <label>구단 색</label><div class="swatches">${PALETTE.map(c => `<button class="sw ${ng.color === c ? 'on' : ''}" data-act="ngSet" data-k="color" data-id="${c}" style="--c:${c}"></button>`).join('')}</div>
+          <label>문장 모양</label><div class="row">${[['shield', '방패'], ['round', '원형'], ['banner', '깃발']].map(([k, v]) => `<button class="${ng.shape === k ? 'primary' : ''}" data-act="ngSet" data-k="shape" data-id="${k}">${v}</button>`).join('')}</div>
+          <label>난이도 <span class="dim">(다른 구단 선수 수준)</span></label><div class="row">${Object.entries(G.DIFFICULTY).map(([k, v]) => `<button class="${ng.diff === k ? 'primary' : ''}" data-act="ngSet" data-k="diff" data-id="${k}">${v.label}</button>`).join('')}</div>
+          <label>저장 슬롯</label><div class="row">${SLOTS.map(i => `<button class="${ng.slot === i ? 'primary' : ''}" data-act="ngSet" data-k="slot" data-id="${i}">슬롯 ${i}${loadSlot(i) ? ' (사용 중)' : ''}</button>`).join('')}</div>
+          ${occupied ? `<label class="warn"><input type="checkbox" data-ng="ok" ${ng.ok ? 'checked' : ''}> 슬롯 ${ng.slot}의 기존 기록을 지우고 새로 시작합니다</label>` : ''}
+        </div></div>
+        <div class="row" style="margin-top:16px">${back}<span class="spacer"></span><button class="primary big" data-act="new" ${occupied && !ng.ok ? 'disabled' : ''}>리그 시작 ▶</button></div></div>`;
+    } else if (S === 'slots') {
+      inner = `<div class="panel"><h2>불러오기</h2><div class="slots">${slotsInfo().map(x => `<div class="slot-row"><span class="sn">슬롯 ${x.i}</span><span class="sl">${slotLine(x)}</span>
+        ${x.st ? `<button class="primary" data-act="loadSlot" data-id="${x.i}">불러오기</button>${app.delArm === x.i ? `<button class="danger" data-act="delSlot" data-id="${x.i}">정말 지우기</button>` : `<button data-act="delSlot" data-id="${x.i}">지우기</button>`}` : ''}</div>`).join('')}</div>
+        <p class="dim" style="margin-top:10px">혼자 하기 기록은 이 브라우저에 자동 저장됩니다.</p><div class="row" style="margin-top:12px">${back}</div></div>`;
+    } else if (S === 'settings') {
+      const T = G.SETTINGS, tg = (k, l, d) => `<label class="tg"><input type="checkbox" data-set="${k}" ${T[k] ? 'checked' : ''}><span><b>${l}</b><span class="dim">${d}</span></span></label>`;
+      inner = `<div class="panel"><h2>설정</h2>
+        <label>경기 기본 배속</label><div class="row" style="margin-bottom:14px">${[1, 2, 4, 8].map(v => `<button class="${T.speed === v ? 'primary' : ''}" data-act="setSpeed" data-id="${v}">${v}배속</button>`).join('')}</div>
+        ${tg('shake', '화면 흔들림', '처치·포탑 파괴 때 화면이 흔들립니다')}${tg('flash', '화면 번쩍임', '코어·포탑 파괴 때 화면이 밝게 번쩍입니다. 빛에 민감하면 끄세요')}
+        ${tg('nums', '피해 숫자', '큰 피해가 들어가면 숫자가 뜹니다')}${tg('names', '선수 이름표', '전장 유닛 아래 선수 이름')}
+        <p class="dim">소리는 아직 없습니다.</p><div class="row" style="margin-top:12px"><button data-act="setBack">◀ 돌아가기</button></div></div>`;
+    } else if (S === 'help') {
+      const H = [['한 시즌의 흐름', '6개 구단이 10주 동안 한 번씩 맞붙고, 1~4위가 준결승과 결승을 치릅니다. 매주 경기 전에 로스터·훈련·영입을 정리하고, 밴픽을 직접 하거나 코치에게 맡깁니다. 시즌이 끝나면 선수들이 한 살 먹고, 신인이 시장에 나오고, 밸런스 패치가 나옵니다.'],
+        ['밴픽', '각 팀이 2명씩 밴하고 5명씩 고릅니다. 영웅끼리는 상성과 조합이 있지만 어디에도 표로 나오지 않습니다. 경기를 보고, 리그 탭과 영웅 도감의 승률을 보고 알아내세요. 선수마다 영웅 숙련이 달라서, 잘 다루는 영웅을 고르는 것도 중요합니다.'],
+        ['경기', '외길 다리 위에서 5대5로 싸우고, 상대 코어를 먼저 부수면 이깁니다. 바깥 포탑부터 차례로 부숴야 합니다. 경기 중에는 감독 지시(균형·돌격·포킹·운영)만 바꿀 수 있습니다.'],
+        ['선수와 훈련', '피지컬·판단력·팀워크·영웅 숙련이 성능을 정합니다. 어린 선수일수록 잘 크고, 27세부터 조금씩 떨어집니다. 컨디션이 낮으면 휴식시키세요. 특성은 로스터 탭 아래 사전에서 볼 수 있습니다.'],
+        ['돈', '스폰서가 매주 300G를 줍니다. 이기면 500G, 지면 200G를 받습니다. 우승 상금은 2,000G, 준우승은 800G입니다. 주급은 매주 나가니 로스터를 너무 늘리지 마세요.']];
+      inner = `<div class="panel help-pg"><h2>도움말</h2>${H.map(([h, t]) => `<h3>${h}</h3><p>${t}</p>`).join('')}<div class="row" style="margin-top:12px">${back}</div></div>`;
+    } else if (S === 'credits') {
+      inner = `<div class="panel credits"><div class="logo">칼날다리 리그</div>
+        <h3>기획·감독</h3><p>칼날다리 리그 팀</p><h3>개발 지원</h3><p>Claude (Anthropic)</p>
+        <h3>캐릭터 그림</h3><p>Nano Banana로 생성한 원본을 도트로 다듬음</p>
+        <h3>글꼴</h3><p>Galmuri (quiple, SIL Open Font License 1.1)</p>
+        <h3>온라인</h3><p>Firebase (Google)</p><div class="row" style="margin-top:12px">${back}</div></div>`;
+    } else if (S === 'online') {
+      inner = `<div class="panel"><h2>친구와 온라인 리그</h2><label>구단 이름</label><input id="teamName" maxlength="16" placeholder="예: 우리동네 FC" value="">${onlineStartHtml().replace(/^<div class="panel">/, '<div>')}<div class="row" style="margin-top:12px">${back}</div></div>`;
+    }
+    $app.innerHTML = `<div class="title-bg"><canvas id="demo" width="${G.MAP.W}" height="${G.MAP.H + 40}"></canvas></div><div class="start ${S}">${app.flash ? `<div class="panel hot flash">${app.flash}</div>` : ''}${inner}</div>`;
+    app.flash = '';
     startDemo();
   }
+  function ngTeam() { const ng = app.ng || {}; return { name: (ng.name || '우리동네 FC').trim() || '우리동네 FC', color: ng.color || PALETTE[0], mark: ng.mark, shape: ng.shape }; }
+  function renderStart() { app.screen = 'menu'; render(); }
   // 타이틀 뒤에서 도는 AI 시범 경기
   function startDemo() {
     if (app.demo && app.demo.running) return;
@@ -165,7 +246,7 @@
     };
     const D = app.demo = { running: true, sim: newSim(), fx: G.newMatchFx(), acc: 0, last: performance.now() };
     const tick = () => {
-      if (app.screen !== 'start') { D.running = false; return; }
+      if (!MENU_SCREENS.has(app.screen)) { D.running = false; return; }
       const cv = document.getElementById('demo'); const now = performance.now();
       D.acc += Math.min(100, now - D.last) * G.TPS * 1.5 / 1000; D.last = now;
       while (D.acc >= 1 && !D.sim.ended) { D.sim.step(); D.acc -= 1; }
@@ -188,17 +269,33 @@
       <span class="stat">${icon('coin')}<b class="gold">${t.budget.toLocaleString()}G</b></span>
       ${app.online ? `<span class="stat">온라인 리그 <b>${esc(app.online.id)}</b></span>` : ''}
       <span class="spacer"></span>
-      <div class="nav">${Object.entries(tabs).map(([k, v]) => `<button data-tab="${k}" class="${app.tab === k ? 'on' : ''}">${v}</button>`).join('')}</div>
+      <div class="nav">${Object.entries(tabs).map(([k, v]) => `<button data-tab="${k}" class="${app.tab === k ? 'on' : ''}">${v}</button>`).join('')}<button data-act="sysMenu" class="sysbtn" title="메뉴 (Esc)">≡ 메뉴</button></div>
     </div>`;
   }
 
   function renderMain() {
     const body = { home: tabHome, prep: tabPrep, roster: tabRoster, training: tabTraining, market: tabMarket, league: tabLeague, heroes: tabHeroes }[app.tab]();
-    $app.innerHTML = topBar() + `<div class="wrap">${app.flash ? `<div class="panel hot flash">${app.flash}</div>` : ''}${body}</div>`;
+    const sys = app.overlay === 'sys' ? `<div class="sys-ov"><div class="panel menu"><h2>메뉴</h2><div class="menu-list">
+      <button class="primary mi" data-act="sysMenu"><b>계속하기</b></button>
+      <button class="mi" data-act="goScreen" data-id="settings"><b>설정</b></button>
+      <button class="mi" data-act="goScreen" data-id="help"><b>도움말</b></button>
+      <button class="mi" data-act="toMainMenu"><b>${app.online ? '리그 나가기' : '저장하고 메인 메뉴로'}</b><span class="dim">${app.online ? '온라인 리그 기록은 서버에 남습니다' : `슬롯 ${app.slot}에 자동 저장됨`}</span></button></div></div></div>` : '';
+    $app.innerHTML = topBar() + `<div class="wrap">${app.flash ? `<div class="panel hot flash">${app.flash}</div>` : ''}${body}</div>` + sys;
     app.flash = '';
   }
 
   const weekLabel = (st, w = st.week) => st.regLen != null && w >= st.regLen ? (w === st.regLen ? '준결승' : '결승') : `${w + 1}주`;
+  function seasonAwards() {
+    const st = app.st, ps = Object.values(st.players).filter(p => p.teamId && p.season && p.season.games > 0);
+    if (!ps.length) return '';
+    const top = (f, min = 0) => ps.filter(p => p.season.games >= min).sort((a, b) => f(b) - f(a))[0];
+    const hs = G.heroStats(st, st.season), hero = G.HEROES.slice().sort((a, b) => (hs[b.id].picks + hs[b.id].bans) - (hs[a.id].picks + hs[a.id].bans))[0];
+    const aw = [['시즌 MVP', top(p => p.season.mvp), p => `MVP ${p.season.mvp}회`], ['킬왕', top(p => p.season.k), p => `${p.season.k}킬`], ['도움왕', top(p => p.season.a), p => `${p.season.a}도움`],
+      ['KDA 1위', top(p => (p.season.k + p.season.a) / Math.max(1, p.season.d), 5), p => ((p.season.k + p.season.a) / Math.max(1, p.season.d)).toFixed(2)]];
+    return `<h3>시즌 시상</h3><div class="awards">${aw.filter(a => a[1]).map(([l, p, v]) => { const t = G.team(st, p.teamId), hid = G.topHeroes(p, 1)[0]?.[0];
+      return `<div class="award">${hid ? unitPic(G.HERO_BY_ID[hid], 2) : ''}<div><span class="dim">${l}</span><b>${esc(p.name)}</b><span style="color:${t.color};font-size:12px">${esc(t.name)}</span><span class="gold" style="font-size:12px">${v(p)}</span></div></div>`; }).join('')}
+      ${hero ? `<div class="award">${unitPic(hero, 2)}<div><span class="dim">시즌의 영웅</span><b>${hero.name}</b><span class="dim" style="font-size:12px">픽 ${hs[hero.id].picks} · 밴 ${hs[hero.id].bans}</span></div></div>` : ''}</div>`;
+  }
   function honorsPanel() {
     const H = app.st.honors || []; if (!H.length) return '';
     return `<div class="panel"><h2>역대 우승</h2><div class="honors">${H.slice().reverse().map(h => { const c = G.team(app.st, h.champ), m = h.mvp && app.st.players[h.mvp];
@@ -222,6 +319,7 @@
         <div class="faces">${G.starters(st, champ).slice(0, 5).map(p => { const hid = G.topHeroes(p, 1)[0]?.[0]; return hid ? unitPic(G.HERO_BY_ID[hid], 2) : ''; }).join('')}</div></div></div>
         <div class="panel"><h2>시즌 ${st.season} 종료</h2>
         <p>정규 리그 <b>${rank}위</b> (${t.w}승 ${t.l}패)${hon ? ` · 준우승 ${esc(hon.runnerName)}` : ''}</p>
+        ${seasonAwards()}
         <p class="dim">비시즌: 전원 한 살 추가, 신인 FA 등장, 밸런스 패치.</p>
         <button class="primary" data-act="newSeason">다음 시즌 시작</button></div>` + standingsPanel() + honorsPanel();
     }
@@ -500,7 +598,7 @@
       [sa, sb] = D.side === 0 ? [mySpec, oppSpec] : [oppSpec, mySpec];
       D.me.tactic = D.tactic;
     }
-    app.match = { sim: new G.Sim(sa, sb, seed), sa, sb, seed, speed: 2, acc: 0, last: performance.now(), raf: 0, applied: false, fx: G.newMatchFx(), intro: { until: performance.now() + 2600, dur: 2600, specs: [sa, sb] } };
+    app.match = { sim: new G.Sim(sa, sb, seed), sa, sb, seed, speed: G.SETTINGS.speed || 2, acc: 0, last: performance.now(), raf: 0, applied: false, fx: G.newMatchFx(), intro: { until: performance.now() + 2600, dur: 2600, specs: [sa, sb] } };
     app.screen = 'match'; render(); loop();
   }
   function loop() {
@@ -508,7 +606,7 @@
     const now = performance.now(), dt = Math.min(100, now - M.last); M.last = now;
     const playing = !(M.intro && now < M.intro.until);
     const slow = M.fx && now < M.fx.slowUntil ? 0.3 : 1;
-    if (playing && !M.sim.ended) {
+    if (playing && !M.sim.ended && !M.paused) {
       M.acc += dt * G.TPS * M.speed * slow / 1000;
       while (M.acc >= 1 && !M.sim.ended) { M.sim.step(); M.acc -= 1; }
     }
@@ -531,10 +629,13 @@
         <div><div class="mid" id="mScore"></div><div class="clock" id="mClock"></div></div>
         <div class="tn" style="color:${SIDE_COLORS[1]}"><span class="dim" style="font-size:12px;text-shadow:none">${G.TACTICS[M.sb.tactic].label}</span> ${esc(M.sb.name)}${crest(teamOf(M.sb.name, 1), 32)}</div>
       </div>
-      <div class="cv-wrap"><canvas id="cv" width="${G.MAP.W}" height="${130 * 3}"></canvas></div>
+      <div class="cv-wrap"><canvas id="cv" width="${G.MAP.W}" height="${130 * 3}"></canvas>
+        <div class="pause-ov" id="pauseOv" hidden><div class="panel"><h2>일시정지</h2>
+          ${[['shake', '화면 흔들림'], ['flash', '화면 번쩍임'], ['nums', '피해 숫자'], ['names', '선수 이름표']].map(([k, l]) => `<label class="tg"><input type="checkbox" data-set="${k}" ${G.SETTINGS[k] ? 'checked' : ''}><span><b>${l}</b></span></label>`).join('')}
+          <div class="row" style="margin-top:12px"><button class="primary" data-act="pause">계속 ▶</button><button data-act="skip">결과로 건너뛰기</button></div></div></div></div>
       <div class="row" style="margin:10px 0">
         ${[1, 2, 4, 8].map(s => `<button data-speed="${s}" class="${M.speed === s ? 'primary' : ''}">${s}배속</button>`).join('')}
-        <button data-act="skip">결과로 건너뛰기</button><span class="spacer"></span>
+        <button data-act="pause">일시정지 Ⅱ</button><button data-act="skip">결과로 건너뛰기</button><span class="spacer"></span>
         ${!M.replay && app.draft ? `<span class="dim">감독 지시:</span> ${Object.entries(G.TACTICS).map(([k, x]) => `<button data-livetac="${k}" title="${x.desc}" class="${M.sim.teams[app.draft.side].spec.tactic === k ? 'primary' : ''}">${x.label}</button>`).join('')}` : ''}
       </div>
       <div id="mResult"></div>
@@ -641,16 +742,28 @@
     const act = b.dataset.act, id = b.dataset.id, t = app.st && human();
     switch (act) {
       case 'new': {
-        const name = (document.getElementById('teamName').value || '').trim() || '우리동네 FC';
-        if (load() && !confirmNew()) return;
-        app.st = G.newLeague({ teamName: name }); save(); app.screen = 'main'; app.tab = 'home'; return render();
+        const ng = app.ng || {}, tm = ngTeam();
+        if (loadSlot(ng.slot || 1) && !ng.ok) return;
+        app.slot = ng.slot || 1; app.online = null;
+        app.st = G.newLeague({ teamName: tm.name, teamColor: tm.color, mark: (ng.mark || '').trim() || undefined, shape: tm.shape, difficulty: ng.diff || 'normal' });
+        app.ng = null; save(); app.screen = 'main'; app.tab = 'home'; return render();
       }
-      case 'continue': app.st = load(); app.screen = 'main'; return render();
+      case 'continue': return openSlot(latestSlot());
+      case 'goMenu': app.screen = 'menu'; app.delArm = null; return render();
+      case 'goScreen': app.back = app.screen === 'main' ? 'main' : 'menu'; app.screen = id; app.overlay = null; return render();
+      case 'ngSet': { const k = b.dataset.k; app.ng[k] = k === 'slot' ? +id : id; if (k === 'slot') app.ng.ok = false; return render(); }
+      case 'loadSlot': return openSlot(+id);
+      case 'delSlot': if (app.delArm === +id) { try { localStorage.removeItem(SLOT_KEY(+id)); } catch (e) { /* 무시 */ } app.delArm = null; } else app.delArm = +id; return render();
+      case 'setSpeed': G.SETTINGS.speed = +id; saveSettings(); return render();
+      case 'setBack': app.screen = app.back || 'menu'; return render();
+      case 'sysMenu': app.overlay = app.overlay === 'sys' ? null : 'sys'; return render();
+      case 'toMainMenu': save(); if (app.unwatch) { app.unwatch(); app.unwatch = null; } app.online = null; app.overlay = null; app.screen = 'menu'; return render();
+      case 'pause': return togglePause();
       case 'toDraft': return startDraft();
       case 'autoMatch': return autoMatch();
       case 'startMatch': return startMatch();
-      case 'skip': { const M = app.match; M.intro = null; while (!M.sim.ended) M.sim.step(); M.sim.events.length = 0; setOutro(M, performance.now() - 1400); drawMatch(true); return finishMatch(); }
-      case 'toHome': cancelAnimationFrame(app.match?.raf); app.match = null; app.draft = null; app.screen = 'main'; app.tab = 'home'; return render();
+      case 'skip': { const M = app.match; M.intro = null; M.paused = false; const ov = document.getElementById('pauseOv'); if (ov) ov.hidden = true; while (!M.sim.ended) M.sim.step(); M.sim.events.length = 0; setOutro(M, performance.now() - 1400); drawMatch(true); return finishMatch(); }
+      case 'toHome': window.scrollTo(0, 0); cancelAnimationFrame(app.match?.raf); app.match = null; app.draft = null; app.screen = 'main'; app.tab = 'home'; return render();
       case 'skipWeek': return doAct(st => { G.playWeek(st, human().id); G.endWeek(st); });
       case 'newSeason': return doAct(st => { if (st.seasonOver) G.newSeason(st); });
       case 'up': case 'down': return doAct(st => {
@@ -667,7 +780,7 @@
         const recs = G.playWeek(st); G.endWeek(st);
         return `${recs.length}경기를 진행했습니다.`;
       });
-      case 'login': return G.Online.signIn().then(render, e => { app.flash = esc(e.message); renderStart(); });
+      case 'login': return G.Online.signIn().then(render, e => { app.flash = esc(e.message); render(); });
       case 'logout': return G.Online.signOut().then(render);
       case 'createLeague': {
         const name = (document.getElementById('teamName').value || '').trim() || '우리동네 FC';
@@ -692,21 +805,13 @@
     if (app.unwatch) app.unwatch();
     app.unwatch = G.Online.watch(id, data => {
       const uid = G.Online.uid();
-      if (!data.members[uid]) { app.flash = '이 리그 멤버가 아닙니다. 초대 코드로 들어오세요.'; app.online = null; app.screen = 'start'; return render(); }
+      if (!data.members[uid]) { app.flash = '이 리그 멤버가 아닙니다. 초대 코드로 들어오세요.'; app.online = null; app.screen = 'online'; return render(); }
       app.online = { id, owner: data.owner, names: data.names };
       G.myTeamId = data.members[uid];
       app.st = data.st;
-      if (app.screen === 'start') { app.screen = 'main'; app.tab = 'home'; }
+      if (MENU_SCREENS.has(app.screen)) { app.screen = 'main'; app.tab = 'home'; }
       if (app.screen === 'main') render();
-    }, e => { app.flash = esc(e.message); app.screen = 'start'; render(); });
-  }
-  // 새 리그 덮어쓰기 확인은 페이지 안에서 처리 (브라우저 confirm 대화상자 미사용)
-  let confirmArmed = false;
-  function confirmNew() {
-    if (confirmArmed) return true;
-    confirmArmed = true;
-    const btn = document.querySelector('[data-act="new"]'); if (btn) btn.textContent = '한 번 더 누르면 기존 기록을 지웁니다';
-    return false;
+    }, e => { app.flash = esc(e.message); app.screen = 'online'; render(); });
   }
   $app.addEventListener('mouseover', e => {
     const h = e.target.closest('[data-hero]');
@@ -728,9 +833,37 @@
     else if (el.name === 'tactic') { app.draft.tactic = el.value; }
   });
 
+  // 타이틀: 클릭·키 입력으로 메뉴 / 경기 중 Esc: 일시정지 / 운영 화면 Esc: 시스템 메뉴
+  $app.addEventListener('click', e => { if (app.screen === 'title') { app.screen = 'menu'; render(); } }, true);
+  document.addEventListener('keydown', e => {
+    if (app.screen === 'title') { app.screen = 'menu'; return render(); }
+    if (e.key !== 'Escape') return;
+    if (app.screen === 'match') return togglePause();
+    if (app.screen === 'main') { app.overlay = app.overlay ? null : 'sys'; return render(); }
+    if (['newgame', 'slots', 'help', 'credits', 'online'].includes(app.screen)) { app.screen = 'menu'; return render(); }
+    if (app.screen === 'settings') { app.screen = app.back || 'menu'; return render(); }
+  });
+  $app.addEventListener('input', e => {
+    const k = e.target.dataset.ng; if (!k || k === 'ok' || !app.ng) return;
+    app.ng[k] = e.target.value;
+    const im = document.getElementById('ngCrest'), nm = document.getElementById('ngName');
+    if (im) im.src = crestUrl(ngTeam()); if (nm) nm.textContent = ngTeam().name;
+  });
+  $app.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.ng === 'ok' && app.ng) { app.ng.ok = el.checked; return render(); }
+    if (el.dataset.set) { G.SETTINGS[el.dataset.set] = el.checked; saveSettings(); }
+  });
+  function togglePause() {
+    const M = app.match; if (!M || app.screen !== 'match') return;
+    M.paused = !M.paused; M.last = performance.now();
+    const ov = document.getElementById('pauseOv'); if (ov) ov.hidden = !M.paused;
+    const pb = document.querySelector('[data-act="pause"]'); if (pb) pb.textContent = M.paused ? '계속 ▶' : '일시정지 Ⅱ';
+  }
+
   render();
   if (G.Online && G.Online.configured()) {
-    G.Online.onAuth = () => { if (app.screen === 'start') render(); };
-    G.Online.init().then(() => { if (app.screen === 'start') render(); }, e => console.warn('Firebase 초기화 실패', e));
+    G.Online.onAuth = () => { if (app.screen === 'online' || app.screen === 'menu') render(); };
+    G.Online.init().then(() => { if (app.screen === 'online' || app.screen === 'menu') render(); }, e => console.warn('Firebase 초기화 실패', e));
   }
 })(window.G);
