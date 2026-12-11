@@ -180,5 +180,5 @@
   };
   G.SYN_K = 0.08; // 시너지 짝 하나당 피해 배율
   G.HERO_TAGS = TAGS;
-  G.TEAM_COLORS = ['#3f86ff', '#ff4a3d', '#f2c14e', '#7fc97f', '#b38cf0', '#ff8fb8', '#4fd1c5', '#ff9a3c'];
+  G.TEAM_COLORS = ['#5b8fd9', '#d9604f', '#d8ab4a', '#78b06a', '#9f86d1', '#d4849f', '#55aea5', '#df8a46'];
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

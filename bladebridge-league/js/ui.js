@@ -169,35 +169,40 @@
   }
 
   // ---------- 타이틀·메인 메뉴·구단 만들기·저장 슬롯·설정·도움말·크레딧 ----------
-  const PALETTE = ['#3f86ff', '#ff4a3d', '#f2c14e', '#7fc97f', '#b38cf0', '#ff8fb8', '#4fd1c5', '#ff9a3c'];
+  const PALETTE = G.TEAM_COLORS;
   const slotLine = x => x.st ? (() => { const t = x.st.teams.find(t => t.human) || x.st.teams[0];
     return `${crest(t, 20, true)}<b style="color:${t.color}">${esc(t.name)}</b> <span class="dim">시즌 ${x.st.season} · ${x.st.seasonOver ? '시즌 종료' : (x.st.week + 1) + '주'} · ${t.w}승 ${t.l}패${x.st.savedAt ? ' · ' + new Date(x.st.savedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</span>`; })() : '<span class="dim">빈 슬롯</span>';
   function renderMenuScreen() {
     const S = app.screen, back = `<button data-act="goMenu">◀ 뒤로</button>`;
     let inner = '';
     if (S === 'title') {
-      inner = `<div class="title-card"><div class="logo big">칼날다리 리그<small>E-SPORTS MANAGER</small></div><div class="press">클릭하거나 아무 키나 누르세요</div></div>`;
+      inner = `<div class="title-card"><div class="logo big">칼날다리 리그</div><div class="press">아무 키나 누르세요</div></div>
+        <div class="foot"><span>v0.10</span><span>© 칼날다리 리그 팀</span></div>`;
     } else if (S === 'menu') {
       const last = latestSlot(), lx = last && { i: last, st: loadSlot(last) };
-      inner = `<div class="panel menu"><div class="logo">칼날다리 리그<small>E-SPORTS MANAGER</small></div>
-        <div class="menu-list">
-          ${lx ? `<button class="primary mi" data-act="continue"><b>이어하기</b><span>${slotLine(lx)}</span></button>` : ''}
-          <button class="mi ${lx ? '' : 'primary'}" data-act="goScreen" data-id="newgame"><b>새 게임</b><span class="dim">구단을 만들고 첫 시즌을 시작합니다</span></button>
-          <button class="mi" data-act="goScreen" data-id="slots"><b>불러오기</b><span class="dim">저장 슬롯 ${slotsInfo().filter(x => x.st).length}/3</span></button>
-          ${G.Online && G.Online.configured() ? `<button class="mi" data-act="goScreen" data-id="online"><b>친구와 온라인 리그</b><span class="dim">Google 계정으로 친구 리그에 참가</span></button>` : `<button class="mi" disabled><b>친구와 온라인 리그</b><span class="dim">서버 연결 준비 중</span></button>`}
-          <div class="mi-row"><button data-act="goScreen" data-id="settings">설정</button><button data-act="goScreen" data-id="help">도움말</button><button data-act="goScreen" data-id="credits">만든 사람들</button></div>
-        </div></div>`;
+      const n = slotsInfo().filter(x => x.st).length;
+      inner = `<div class="mm"><div class="logo">칼날다리 리그</div>
+        <nav class="mm-list">
+          ${lx ? `<button class="mm-i" data-act="continue">이어하기<small>${slotLine(lx)}</small></button>` : ''}
+          <button class="mm-i" data-act="goScreen" data-id="newgame">새 게임</button>
+          <button class="mm-i" data-act="goScreen" data-id="slots" ${n ? '' : 'disabled'}>불러오기${n ? `<small>${n}/3</small>` : ''}</button>
+          <button class="mm-i" ${G.Online && G.Online.configured() ? 'data-act="goScreen" data-id="online"' : 'disabled'}>온라인 리그${G.Online && G.Online.configured() ? '' : '<small>준비 중</small>'}</button>
+          <i class="mm-gap"></i>
+          <button class="mm-i sm" data-act="goScreen" data-id="settings">설정</button>
+          <button class="mm-i sm" data-act="goScreen" data-id="help">도움말</button>
+          <button class="mm-i sm" data-act="goScreen" data-id="credits">만든 사람들</button>
+        </nav></div><div class="foot"><span>v0.10</span><span>© 칼날다리 리그 팀</span></div>`;
     } else if (S === 'newgame') {
       const ng = app.ng = app.ng || { name: '', mark: '', color: PALETTE[0], shape: 'shield', diff: 'normal', slot: (slotsInfo().find(x => !x.st) || { i: 1 }).i, ok: false };
       const occupied = !!loadSlot(ng.slot);
       inner = `<div class="panel newgame"><h2>구단 만들기</h2>
-        <div class="ng-grid"><div class="ng-prev"><img id="ngCrest" class="crest" src="${crestUrl(ngTeam())}" style="width:120px;height:120px"><b id="ngName" style="color:${ng.color}">${esc(ng.name || '우리동네 FC')}</b></div>
+        <div class="ng-grid"><div class="ng-prev"><img id="ngCrest" class="crest" src="${crestUrl(ngTeam())}" style="width:120px;height:120px"><b id="ngName" style="color:${ng.color}">${esc(ng.name || '우리동네 FC')}</b><div class="ng-sq" style="--c:${ng.color}">${['TANK', 'FIGHTER', 'MARKSMAN', 'MAGE', 'SUPPORT'].map(r => G.HEROES.find(h => h.role === r)).filter(Boolean).map(h => unitPic(h, 2)).join('')}</div><span class="dim" style="font-size:11px">시즌 1 · ${G.DIFFICULTY[ng.diff].label}</span></div>
         <div class="ng-form">
           <label>구단 이름</label><input id="teamName" data-ng="name" maxlength="16" placeholder="예: 우리동네 FC" value="${esc(ng.name)}">
-          <label>문장 글자 <span class="dim">(한 글자, 비우면 이름 첫 글자)</span></label><input data-ng="mark" maxlength="1" style="width:60px" value="${esc(ng.mark)}">
+          <label>문장 글자</label><input data-ng="mark" maxlength="1" style="width:60px" placeholder="${esc(ngTeam().name[0])}" value="${esc(ng.mark)}">
           <label>구단 색</label><div class="swatches">${PALETTE.map(c => `<button class="sw ${ng.color === c ? 'on' : ''}" data-act="ngSet" data-k="color" data-id="${c}" style="--c:${c}"></button>`).join('')}</div>
           <label>문장 모양</label><div class="row">${[['shield', '방패'], ['round', '원형'], ['banner', '깃발']].map(([k, v]) => `<button class="${ng.shape === k ? 'primary' : ''}" data-act="ngSet" data-k="shape" data-id="${k}">${v}</button>`).join('')}</div>
-          <label>난이도 <span class="dim">(다른 구단 선수 수준)</span></label><div class="row">${Object.entries(G.DIFFICULTY).map(([k, v]) => `<button class="${ng.diff === k ? 'primary' : ''}" data-act="ngSet" data-k="diff" data-id="${k}">${v.label}</button>`).join('')}</div>
+          <label>난이도</label><div class="row">${Object.entries(G.DIFFICULTY).map(([k, v]) => `<button class="${ng.diff === k ? 'primary' : ''}" data-act="ngSet" data-k="diff" data-id="${k}">${v.label}</button>`).join('')}</div>
           <label>저장 슬롯</label><div class="row">${SLOTS.map(i => `<button class="${ng.slot === i ? 'primary' : ''}" data-act="ngSet" data-k="slot" data-id="${i}">슬롯 ${i}${loadSlot(i) ? ' (사용 중)' : ''}</button>`).join('')}</div>
           ${occupied ? `<label class="warn"><input type="checkbox" data-ng="ok" ${ng.ok ? 'checked' : ''}> 슬롯 ${ng.slot}의 기존 기록을 지우고 새로 시작합니다</label>` : ''}
         </div></div>
@@ -231,12 +236,43 @@
     } else if (S === 'online') {
       inner = `<div class="panel"><h2>친구와 온라인 리그</h2><label>구단 이름</label><input id="teamName" maxlength="16" placeholder="예: 우리동네 FC" value="">${onlineStartHtml().replace(/^<div class="panel">/, '<div>')}<div class="row" style="margin-top:12px">${back}</div></div>`;
     }
-    $app.innerHTML = `<div class="title-bg"><canvas id="demo" width="${G.MAP.W}" height="${G.MAP.H + 40}"></canvas></div><div class="start ${S}">${app.flash ? `<div class="panel hot flash">${app.flash}</div>` : ''}${inner}</div>`;
+    $app.innerHTML = `<div class="title-bg"><div class="sky" style="background-image:url(${titleSky()})"></div><canvas id="demo" width="${G.MAP.W}" height="${G.MAP.H + 40}"></canvas></div><div class="start ${S}">${app.flash ? `<div class="panel hot flash">${app.flash}</div>` : ''}${inner}</div>`;
     app.flash = '';
+    if (S === 'menu') document.querySelector('.mm-i:not(:disabled)')?.focus({ preventScroll: true });
     startDemo();
   }
   function ngTeam() { const ng = app.ng || {}; return { name: (ng.name || '우리동네 FC').trim() || '우리동네 FC', color: ng.color || PALETTE[0], mark: ng.mark, shape: ng.shape }; }
   function renderStart() { app.screen = 'menu'; render(); }
+  // 타이틀 하늘: 밤하늘, 달, 먼 산과 성채 (320x200 도트, 한 번만 굽기)
+  let skyUrl = null;
+  function titleSky() {
+    if (skyUrl) return skyUrl;
+    const W = 320, H = 132, HOR = 128, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    const r = G.makeRng(20261211), px = (X, Y, w, h, col) => { x.fillStyle = col; x.fillRect(X, Y, w, h); };
+    const bands = ['#09070e', '#0e0a15', '#140e1c', '#1b1223', '#251629', '#33192b', '#46202d'];
+    const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    for (let y = 0; y < HOR; y++) {
+      const t = Math.pow(y / HOR, 1.6) * (bands.length - 1), i = Math.floor(t), f = t - i;
+      for (let X = 0; X < W; X++) px(X, y, 1, 1, bands[Math.min(bands.length - 1, i + (f * 16 > bayer[y % 4][X % 4] ? 1 : 0))]);
+    }
+    for (let i = 0; i < 90; i++) { const X = Math.floor(r() * W), Y = Math.floor(r() * HOR * 0.7), b = r(); px(X, Y, 1, 1, b > 0.85 ? '#efe6d6' : b > 0.5 ? '#9a8f9e' : '#4a4152');
+      if (b > 0.96) { px(X - 1, Y, 3, 1, '#9a8f9e'); px(X, Y - 1, 1, 3, '#9a8f9e'); px(X, Y, 1, 1, '#ffffff'); } }
+    const mx = 262, my = 60, mr = 12;
+    for (let y = -mr - 6; y <= mr + 6; y++) for (let X = -mr - 6; X <= mr + 6; X++) { const d = Math.hypot(X, y);
+      if (d <= mr) px(mx + X, my + y, 1, 1, Math.hypot(X + 4, y - 3) < 4 || Math.hypot(X - 5, y + 4) < 2.5 || Math.hypot(X - 3, y - 6) < 2 ? '#cfc2aa' : X + y > 10 ? '#dcd0b8' : '#efe6d6');
+      else if (d <= mr + 6 && (X + y) % 2 === 0 && d <= mr + 3 + r() * 3) px(mx + X, my + y, 1, 1, '#2a1f33'); }
+    const ridge = (base, amp, step, col, seed) => { const q = G.makeRng(seed); let h = base;
+      for (let X = 0; X < W; X++) { if (X % step === 0) h = Math.max(base - amp, Math.min(base, h + Math.floor(q() * 5) - 2)); px(X, h, 1, HOR - h + 1, col); } };
+    ridge(HOR - 14, 18, 3, '#2a1a2b', 5); ridge(HOR - 6, 10, 2, '#1c1320', 9);
+    // 성채 실루엣과 불 켜진 창
+    for (const [X, w, h] of [[38, 10, 26], [50, 6, 18], [58, 12, 34], [72, 6, 16], [196, 8, 22], [206, 14, 30], [222, 6, 14]]) {
+      px(X, HOR - h, w, h, '#140e18'); for (let k = 0; k < w; k += 3) px(X + k, HOR - h - 2, 2, 2, '#140e18');
+      for (let k = 0; k < Math.floor(h / 8); k++) if (r() < 0.6) px(X + 2 + Math.floor(r() * (w - 4)), HOR - h + 4 + k * 7, 1, 2, r() < 0.5 ? '#ff7a2a' : '#ffb347');
+    }
+    px(63, HOR - 44, 1, 10, '#140e18'); px(64, HOR - 44, 5, 3, '#b84a12'); px(212, HOR - 40, 1, 10, '#140e18'); px(213, HOR - 40, 5, 3, '#3f5f9f');
+    px(0, HOR, W, H - HOR, '#0c0a10');
+    return (skyUrl = c.toDataURL());
+  }
   // 타이틀 뒤에서 도는 AI 시범 경기
   function startDemo() {
     if (app.demo && app.demo.running) return;
@@ -291,12 +327,12 @@
   function expiringPanel() {
     const t = human(), ps = t.roster.map(id => app.st.players[id]).filter(p => (p.contract ?? 2) <= 1);
     if (!ps.length) return '<h3>계약</h3><p class="dim">이번 비시즌에 계약이 끝나는 선수가 없습니다.</p>';
-    return `<h3>계약 만료 예정</h3><p class="dim">재계약하지 않으면 다음 시즌 시작 때 자유계약 시장으로 떠납니다. 29세부터는 은퇴할 수도 있습니다.</p>
+    return `<h3>계약 만료 예정</h3><p class="dim">재계약 안 하면 다음 시즌 FA · 29세부터 은퇴 가능</p>
       <div class="expiring">${ps.map(p => `<div class="exp-row">${avatar(p)}<b>${esc(p.name)}</b>${roleBadge(p.role)}<span class="dim">${p.age}세</span>${ovr(G.overall(p))}<span class="gold">주급 ${p.salary}</span><span class="spacer"></span><button class="primary" data-act="resign" data-id="${p.id}">재계약 2시즌 (${G.resignFee(p)}G)</button></div>`).join('')}</div>`;
   }
   function sponsorCard() {
     const t = human(); if (t.sponsor || !t.offers) return '';
-    return `<div class="panel sponsor"><h2>스폰서 계약 <span class="dim" style="font-size:12px">이번 시즌 하나를 고르세요. 고르지 않으면 첫 경기 후 안정형으로 정해집니다</span></h2><div class="offers">${t.offers.map((o, i) => `
+    return `<div class="panel sponsor"><h2>스폰서 계약 <span class="dim" style="font-size:12px">첫 경기 전까지 · 미선택 시 안정형</span></h2><div class="offers">${t.offers.map((o, i) => `
       <button class="offer" data-act="sponsor" data-id="${i}"><span class="dim">${o.kind}</span><b>${esc(o.name)}</b>
         <span>매주 <b class="gold">${o.weekly}G</b></span>${o.win ? `<span>승리마다 <b class="gold">+${o.win}G</b></span>` : '<span class="dim">승리 보너스 없음</span>'}${o.champ ? `<span>우승하면 <b class="gold">+${o.champ.toLocaleString()}G</b></span>` : ''}</button>`).join('')}</div></div>`;
   }
@@ -352,7 +388,9 @@
         <button class="primary" data-act="toDraft" ${lineupOk ? '' : 'disabled'}>밴픽 들어가기</button>
         <button data-act="autoMatch" ${lineupOk ? '' : 'disabled'}>코치에게 맡기기</button>` : (G.isPlayoffWeek(st) ? `<p>${weekLabel(st)}에 오르지 못했습니다. 다른 구단 경기를 지켜봅니다.</p>` : '<p>이번 주는 경기가 없습니다.</p>') + '<button class="primary" data-act="skipWeek">다음 주로</button>'}
       </div>
-      <div class="panel">${patchCard()}<h2>소식</h2><ul class="news">${news.map(n => `<li><span class="dim">${n.week}주</span> ${esc(n.text)}</li>`).join('')}</ul></div>
+      <div class="panel">${patchCard()}${(() => { const ms = (st.seasonOver ? [] : G.thisWeekMatches(st)).filter(([a, b]) => a !== t.id && b !== t.id); const tn = id => { const x = G.team(st, id); return `${crest(x, 16, true)}<span style="color:${x.color}">${esc(x.name)}</span>`; };
+        return ms.length ? `<h2>${weekLabel(st)} 다른 경기</h2><div class="wk-others">${ms.map(([a, b]) => `<p>${tn(a)} <span class="dim">vs</span> ${tn(b)}</p>`).join('')}</div>` : ''; })()}
+        <h2>소식</h2><ul class="news">${news.map(n => `<li><span class="dim">${/개막/.test(n.text) ? '개막' : weekLabel(app.st, n.week)}</span> ${esc(n.text)}</li>`).join('')}</ul></div>
     </div>` + standingsPanel();
   }
 
@@ -385,7 +423,7 @@
         <p class="dim" style="font-size:12px">친구 초대 코드: <b>${esc(O.id)}</b></p>
       </div>
       <div class="panel"><h2>지난주 결과</h2>${resultsList(last) || '<p class="dim">아직 없습니다.</p>'}
-        <h3 style="margin-top:12px">소식</h3><ul class="news">${news.map(n => `<li><span class="dim">${n.week}주</span> ${esc(n.text)}</li>`).join('')}</ul></div>
+        <h3 style="margin-top:12px">소식</h3><ul class="news">${news.map(n => `<li><span class="dim">${/개막/.test(n.text) ? '개막' : weekLabel(app.st, n.week)}</span> ${esc(n.text)}</li>`).join('')}</ul></div>
     </div>` + standingsPanel();
   }
 
@@ -479,19 +517,24 @@
 
   // ---------- 훈련 ----------
   function tabTraining() {
-    const t = human();
-    const rows = t.roster.map(id => {
-      const p = app.st.players[id], plan = t.train[id] || { focus: 'rest' };
-      const heroOpts = G.HEROES.slice().sort((a, b) => G.mastery(p, b.id) - G.mastery(p, a.id))
-        .map(h => `<option value="${h.id}" ${plan.hero === h.id ? 'selected' : ''}>${h.name} (${Math.round(G.mastery(p, h.id))})</option>`).join('');
-      return `<tr><td><b>${esc(p.name)}</b> <span class="dim">${roleLabel(p.role)} · ${p.age}세 · 잠재력 ${p.potential}</span></td>
-        <td>${sbar(p.condition)}</td>
-        <td><select data-train="${id}">${Object.entries(G.TRAIN_OPTIONS).map(([k, v]) => `<option value="${k}" ${plan.focus === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
-        <td>${plan.focus === 'hero' ? `<select data-trainhero="${id}">${heroOpts}</select>` : ''}</td></tr>`;
+    const t = human(), dorm = G.facLv(t, 'dorm');
+    const eff = { mech: '피지컬 ▲', sense: '판단력 ▲', team: '팀워크 ▲', hero: '숙련 ▲', rest: `컨디션 +${18 + dorm * 4}` };
+    const cards = t.roster.map(id => {
+      const p = app.st.players[id], plan = t.train[id] || { focus: 'rest' }, top = G.topHeroes(p, 6);
+      const h0 = G.HERO_BY_ID[(plan.focus === 'hero' && plan.hero) || top[0]?.[0]];
+      const room = Math.max(0, p.potential - G.overall(p));
+      return `<div class="tr-card" style="--rc:${G.ROLE_COLOR[p.role] || '#888'}">
+        <div class="tr-stage">${h0 ? unitPic(h0, 2) : ''}</div>
+        <div class="tr-id"><a class="pname" data-act="player" data-id="${p.id}">${esc(p.name)}</a> <span class="dim">${roleLabel(p.role)} · ${p.age}세</span>
+          <div class="tr-cond"><span class="dim">컨디션</span> ${sbar(p.condition)}</div>
+          <div class="dim" style="font-size:11px">성장 여지 ${room >= 15 ? '<b class="green">큼</b>' : room >= 6 ? '<b>보통</b>' : '<b class="red">거의 없음</b>'}</div></div>
+        <div class="tr-opts">${Object.entries(G.TRAIN_OPTIONS).map(([k, v]) => `<button class="${plan.focus === k ? 'on' : ''}" data-act="trainSet" data-id="${id}" data-k="${k}">${v}</button>`).join('')}
+          ${plan.focus === 'hero' ? `<div class="tr-heroes">${top.map(([hid, m]) => `<button class="${plan.hero === hid ? 'on' : ''}" data-act="trainHero" data-id="${id}" data-k="${hid}" title="${G.HERO_BY_ID[hid].name}">${glyph(G.HERO_BY_ID[hid], 26)}<span>${Math.round(m)}</span></button>`).join('')}</div>` : ''}
+          <div class="tr-eff">${eff[plan.focus]}${plan.focus !== 'rest' ? ' · 컨디션 +3' : ''}</div></div>
+      </div>`;
     }).join('');
-    return `<div class="panel"><h2>주간 훈련 계획</h2>
-      <details class="help"><summary>규칙</summary><p>경기 끝날 때마다 한 번 적용. 어리고 잠재력 남은 선수가 많이 큽니다. 훈련은 컨디션 +3, 휴식 +18, 출전 -6.</p></details>
-      <table><tr><th>선수</th><th>컨디션</th><th>훈련</th><th>영웅</th></tr>${rows}</table></div>`;
+    return `<div class="panel"><h2>주간 훈련</h2><div class="tr-list">${cards}</div>
+      <details class="help"><summary>규칙</summary><p>경기 끝날 때마다 한 번 적용. 어리고 잠재력 남은 선수가 많이 큽니다. 훈련은 컨디션 +3, 휴식 +18, 출전 -6.</p></details></div>`;
   }
 
   // ---------- 이적시장 ----------
@@ -507,7 +550,7 @@
     const ps = st.teams.filter(t => t !== me && !t.human).flatMap(t => t.roster.map(id => st.players[id]))
       .filter(p => f === 'all' || p.role === f).sort((a, b) => G.overall(b) - G.overall(a));
     return `<div class="panel"><h2>다른 구단 선수</h2>
-      <p class="dim">이적료는 판매 구단이 받습니다. 계약이 많이 남았거나 21세 이하면 비쌉니다. 간판 선수, 잔류 고집 선수, 5명뿐인 팀의 선수는 팔지 않습니다. 영입하면 계약 2시즌.</p>
+      <details class="help"><summary>규칙</summary><p>이적료는 판매 구단이 받습니다. 계약이 많이 남았거나 21세 이하면 비싸고, 주전은 더 비쌉니다. 간판 선수, 잔류 고집 선수, 5명뿐인 팀의 선수는 팔지 않습니다. 영입하면 계약 2시즌.</p></details>
       <div class="row" style="margin-bottom:8px">${[['all', '전체'], ...Object.keys(G.ROLES).map(r => [r, roleLabel(r)])].map(([k, l]) => `<button class="${f === k ? 'primary' : ''}" data-act="mkRole" data-id="${k}">${l}</button>`).join('')}</div>
       <div style="overflow:auto"><table>${playerHead('<th>이적료</th>')}${ps.map((p, i) => playerRow(p, i, { club: true })).join('')}</table></div></div>`;
   }
@@ -562,7 +605,7 @@
     const mine = st.results.filter(r => r.season === st.season && (r.a === human().id || r.b === human().id)).slice(-10).reverse();
     return standingsPanel() + honorsPanel() + (mine.length ? `<div class="panel"><h2>우리 경기 다시보기</h2>${resultsList(mine)}</div>` : '') + `<div class="panel"><h2>일정</h2><div style="overflow:auto"><table>${sched}</table></div></div>
       <div class="panel"><h2>KDA 상위 선수</h2><table><tr><th>선수</th><th>구단</th><th>경기</th><th>K/D/A</th><th>KDA</th><th>MVP</th></tr>
-      ${ps.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(G.team(st, p.teamId).name)}</td><td>${p.season.games}</td><td>${p.season.k}/${p.season.d}/${p.season.a}</td><td>${((p.season.k + p.season.a) / Math.max(1, p.season.d)).toFixed(2)}</td><td>${p.season.mvp}</td></tr>`).join('')}</table></div>`;
+      ${ps.length ? '' : '<tr><td colspan="6" class="dim">첫 경기가 끝나면 집계됩니다.</td></tr>'}${ps.map(p => `<tr><td><a class="pname" data-act="player" data-id="${p.id}">${esc(p.name)}</a></td><td>${esc(G.team(st, p.teamId).name)}</td><td>${p.season.games}</td><td>${p.season.k}/${p.season.d}/${p.season.a}</td><td>${((p.season.k + p.season.a) / Math.max(1, p.season.d)).toFixed(2)}</td><td>${p.season.mvp}</td></tr>`).join('')}</table></div>`;
   }
 
   // ---------- 영웅 도감 ----------
@@ -615,7 +658,7 @@
   }
   function tooltipHtml() {
     const hv = app.hover && G.HERO_BY_ID[app.hover];
-    if (!hv) return '카드 오른쪽 위 숫자 = 우리 주전 최고 숙련. 올려 보면 스킬이 나옵니다.';
+    if (!hv) return '<span class="tt-empty">—</span>';
     const myStarters = G.starters(app.st, app.draft.me);
     return `<div class="tt-in">${unitPic(hv, 2)}<div><b style="font-size:15px">${hv.name}</b> <span class="dim">${hv.title || ''} · ${roleLabel(hv.role)}</span><div style="margin:4px 0">${skillText(hv)}</div><span class="dim">우리 주전 숙련:</span> ${myStarters.map(p => `${esc(p.name)} <b class="gold">${Math.round(G.mastery(p, hv.id))}</b>`).join(' · ')}</div></div>`;
   }
@@ -629,19 +672,25 @@
       const activePick = step && step[0] === 'pick' && step[1] === s ? picks.length : -1;
       return `<div class="side ${s ? 'red' : 'blue'}"><h3 style="color:${SIDE_COLORS[s]}">${esc(t.name)}${t === D.me ? ' <span class="tag">우리</span>' : ''}</h3>
         <div class="bans">${[0, 1].map(i => `<div class="ban ${bans[i] && D.lastBan === s + ':' + i ? 'stamped' : ''}">${bans[i] ? glyph(G.HERO_BY_ID[bans[i]], 32) : ''}</div>`).join('')}</div>
-        ${[0, 1, 2, 3, 4].map(i => { const h = picks[i] && G.HERO_BY_ID[picks[i]]; return `<div class="slot ${h ? 'filled' : ''} ${i === activePick ? 'active' : ''} ${h && D.lastLock === s + ':' + i ? 'locked' : ''}" style="--rc:${h ? G.ROLE_COLOR[h.role] : 'transparent'}">${h ? unitPic(h, 2, s === 1) + `<div><b>${h.name}</b><div class="dim" style="font-size:12px">${h.title || ''}</div><div class="role-l">${roleLabel(h.role)}</div></div>` : '<span class="dim">픽 ' + (i + 1) + '</span>'}</div>`; }).join('')}
+        ${[0, 1, 2, 3, 4].map(i => { const h = picks[i] && G.HERO_BY_ID[picks[i]]; return `<div class="slot ${h ? 'filled' : ''} ${i === activePick ? 'active' : ''} ${h && D.lastLock === s + ':' + i ? 'locked' : ''}" style="--rc:${h ? G.ROLE_COLOR[h.role] : 'transparent'}">${h ? unitPic(h, 2, s === 1) + `<div><b>${h.name}</b><div class="dim" style="font-size:12px">${h.title || ''}</div><div class="role-l">${roleLabel(h.role)}</div></div>` : '<span class="sn">' + (i + 1) + '</span>'}</div>`; }).join('')}
       </div>`;
     };
     const myTurn = step && step[1] === D.side;
     const turnText = !step ? '밴픽 완료' : `${myTurn ? '우리' : '상대'} ${step[0] === 'ban' ? '밴' : '픽'}`;
-    const pool = G.HEROES.map(h => {
+    const rf = app.draftRole || 'all';
+    // 순서 트랙: 밴 4칸 + 픽 10칸, 지나간 칸에는 고른 영웅
+    const cnt = { ban: [0, 0], pick: [0, 0] };
+    const track = G.DRAFT_ORDER.map(([k, s], i) => { const hid = (k === 'ban' ? d.bans : d.picks)[s][cnt[k][s]++], h = hid && G.HERO_BY_ID[hid];
+      return `<i class="tk ${s ? 'r' : 'b'} ${k} ${i === d.step ? 'now' : ''} ${i < d.step ? 'done' : ''}">${h ? `<img src="${G.HERO_IMG_DIR || 'img/heroes/'}${h.id}.webp" alt="">` : k === 'ban' ? '밴' : '픽'}</i>`; }).join('');
+    const pool = G.HEROES.filter(h => rf === 'all' || h.role === rf).map(h => {
       const best = Math.max(...myStarters.map(p => G.mastery(p, h.id)));
-      return `<div class="hero ${taken.has(h.id) ? 'taken' : ''}" data-hero="${h.id}">
-        <span class="ms" title="우리 주전 최고 숙련">${Math.round(best)}</span>${glyph(h, 48)}<div class="nm">${h.name}</div><div class="rl">${roleLabel(h.role)}</div></div>`;
+      return `<div class="hero ${taken.has(h.id) ? 'taken' : ''}" data-hero="${h.id}" style="--rc:${G.ROLE_COLOR[h.role]}">
+        <span class="ms ${best >= 70 ? 'hi' : ''}">${Math.round(best)}</span>${glyph(h, 48)}<div class="nm">${h.name}</div><div class="rl">${roleLabel(h.role)}</div></div>`;
     }).join('');
     $app.innerHTML = `<div class="wrap"><div class="draft">
       ${sidePanel(0)}
-      <div><div class="turn ${myTurn ? 'mine' : ''}">${turnText}</div>
+      <div><div class="dhead"><div class="turn ${myTurn ? 'mine' : ''} ${step ? (step[1] ? 'r' : 'b') : ''}">${turnText}</div><div class="track">${track}</div></div>
+        <div class="dfilt">${[['all', '전체'], ...Object.keys(G.ROLES).map(r => [r, roleLabel(r)])].map(([k, l]) => `<button class="${rf === k ? 'on' : ''}" data-act="dRole" data-id="${k}">${l}</button>`).join('')}<span class="dim">숫자 = 우리 주전 최고 숙련</span></div>
         <div class="pool">${pool}</div>
         <div class="tooltip">${tooltipHtml()}</div>
       </div>
@@ -727,7 +776,7 @@
         <div class="pause-ov" id="pauseOv" hidden><div class="panel"><h2>일시정지</h2>
           ${[['sound', '효과음'], ['shake', '화면 흔들림'], ['flash', '화면 번쩍임'], ['nums', '피해 숫자'], ['names', '선수 이름표']].map(([k, l]) => `<label class="tg"><input type="checkbox" data-set="${k}" ${G.SETTINGS[k] ? 'checked' : ''}><span><b>${l}</b></span></label>`).join('')}
           <div class="row" style="margin-top:12px"><button class="primary" data-act="pause">계속 ▶</button><button data-act="skip">결과로 건너뛰기</button></div></div></div></div>
-      <div class="row" style="margin:10px 0">
+      <div class="row ctl" style="margin:10px 0">
         ${[1, 2, 4, 8].map(s => `<button data-speed="${s}" class="${M.speed === s ? 'primary' : ''}">${s}배속</button>`).join('')}
         <button data-act="pause">일시정지 Ⅱ</button><button data-act="skip">결과로 건너뛰기</button><span class="spacer"></span>
         ${!M.replay && app.draft ? `<span class="dim">감독 지시:</span> ${Object.entries(G.TACTICS).map(([k, x]) => `<button data-livetac="${k}" title="${x.desc}" class="${M.sim.teams[app.draft.side].spec.tactic === k ? 'primary' : ''}">${x.label}</button>`).join('')}` : ''}
@@ -792,11 +841,15 @@
     G.endWeek(app.st); save();
     const won = rec.winner === D.me.id;
     const mvp = rec.mvp ? app.st.players[rec.mvp] : null;
+    const tn = id => { const t = G.team(app.st, id); return `${crest(t, 16, true)}<span style="color:${t.color}">${esc(t.name)}</span>`; };
+    document.querySelector('.wrap.match')?.classList.add('over');
     document.getElementById('mResult').innerHTML = `<div class="result flash ${won ? 'win' : 'lose'}">
-      <h2 style="color:${won ? 'var(--gold)' : '#ff8a7d'}">${won ? '승리' : '패배'} <span class="dim" style="font-size:12px">${res.reason} · ${rec.minutes}분</span></h2>
-      ${mvp ? mvpCard(mvp, res) : ''}
-      <p class="dim">다른 경기: ${others.map(r => `${esc(G.team(app.st, r.winner).name)} 승`).join(', ') || '없음'}</p>
-      <button class="primary" data-act="toHome">계속</button>${statsTable(res, M.sa, M.sb)}</div>`;
+      <div class="rs-head"><div class="rs-big">${won ? '승리' : '패배'}</div>
+        <div class="rs-sc"><div><b style="color:${SIDE_COLORS[0]}">${res.teams[0].kills}</b> : <b style="color:${SIDE_COLORS[1]}">${res.teams[1].kills}</b></div><span>${res.reason} · ${rec.minutes}분 · 포탑 ${res.teams[0].towers} : ${res.teams[1].towers}</span></div>
+        <button class="primary" data-act="toHome">계속 ▶</button></div>
+      <div class="rs-body">${mvp ? mvpCard(mvp, res) : '<div></div>'}
+        <div class="rs-others"><h3>같은 주 다른 경기</h3>${others.map(r => `<p>${tn(r.a)} <span class="dim">${r.score[0]} : ${r.score[1]}</span> ${tn(r.b)} <span class="dim">· ${G.team(app.st, r.winner).name} 승</span></p>`).join('') || '<p class="dim">없음</p>'}</div></div>
+      ${statsTable(res, M.sa, M.sb)}</div>`;
     drawMatch(true); document.getElementById('mResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function playOtherMatches() {
@@ -853,6 +906,9 @@
       case 'player': app.overlay = 'player:' + id; return render();
       case 'closeOv': if (b.classList.contains('pl-ov') && e.target.closest('[data-stop]')) return; app.overlay = null; return render();
       case 'mkRole': app.mkRole = id; return render();
+      case 'dRole': app.draftRole = id; return render();
+      case 'trainSet': { const k = b.dataset.k; return doAct(st => { const tt = G.humanTeam(st); tt.train[id] = { ...(tt.train[id] || {}), focus: k }; if (k === 'hero' && !tt.train[id].hero) tt.train[id].hero = G.topHeroes(st.players[id], 1)[0]?.[0]; }); }
+      case 'trainHero': { const k = b.dataset.k; return doAct(st => { const tt = G.humanTeam(st); tt.train[id] = { ...(tt.train[id] || {}), focus: 'hero', hero: k }; }); }
       case 'buy': return doAct(st => { const p = st.players[id], fee = G.transferFee(p, st); const r = G.buyPlayer(st, G.humanTeam(st), id); if (!r) app.overlay = null; return r || `${p.name} 선수를 데려왔습니다. (이적료 −${fee.toLocaleString()}G)`; });
       case 'setBack': app.screen = app.back || 'menu'; return render();
       case 'sysMenu': app.overlay = app.overlay === 'sys' ? null : 'sys'; return render();
@@ -939,6 +995,10 @@
   $app.addEventListener('click', e => { if (app.screen === 'title') { app.screen = 'menu'; render(); } }, true);
   document.addEventListener('keydown', e => {
     if (app.screen === 'title') { app.screen = 'menu'; return render(); }
+    if (app.screen === 'menu' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const it = [...document.querySelectorAll('.mm-i:not(:disabled)')], i = it.indexOf(document.activeElement);
+      e.preventDefault(); return it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1) + (i < 0 && e.key === 'ArrowDown' ? 0 : 0)) % it.length]?.focus();
+    }
     if (e.key !== 'Escape') return;
     if (app.screen === 'match') return togglePause();
     if (app.screen === 'main') { app.overlay = app.overlay ? null : 'sys'; return render(); }

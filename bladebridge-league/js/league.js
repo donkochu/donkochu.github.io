@@ -304,7 +304,7 @@
     // 자유계약 선수 컨디션 회복
     for (const p of G.freeAgents(st)) p.condition = clamp(p.condition + 10, 0, 100);
     st.week++;
-    if (news.length) st.news.push(...news.map(text => ({ week: st.week, text })));
+    if (news.length) st.news.push(...news.map(text => ({ week: st.week - 1, text })));
     // 시즌 중간 밸런스 패치 (팀파이트 매니저처럼 시즌 도중에도 메타가 바뀜)
     st.regLen = st.regLen || st.schedule.length;
     if (st.week === Math.floor(st.regLen / 2)) {
