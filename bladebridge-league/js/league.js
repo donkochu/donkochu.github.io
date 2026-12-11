@@ -96,10 +96,10 @@
   };
 
   G.team = (st, id) => st.teams.find(t => t.id === id) || (st.world && st.world.teams.find(t => t.id === id));
-  // 온라인 모드에서는 G.myTeamId(로그인한 사람의 구단)를 우선한다
-  G.humanTeam = st => (G.myTeamId && st.teams.find(t => t.id === G.myTeamId)) || st.teams.find(t => t.human);
+  // 온라인 모드(G.onlineUid)에서는 로그인한 사람이 맡은 구단, 없으면 undefined
+  G.humanTeam = st => G.onlineUid ? st.teams.find(t => t.human && t.owner === G.onlineUid) : st.teams.find(t => t.human);
   G.freeAgents = st => Object.values(st.players).filter(p => !p.teamId && !p.retired);
-  G.weekRng = (st, salt) => G.makeRng((st.seed ^ G.hashStr(`${st.season}-${st.week}-${salt}`)) >>> 0);
+  G.weekRng = (st, salt) => G.makeRng((st.seed ^ G.hashStr(`${st.season}-${st.week}-${salt}${st.salt ? '-' + st.salt : ''}`)) >>> 0); // 온라인: st.salt = 마감 때 모인 준비 내용의 해시(누구도 미리 결과를 계산할 수 없게)
 
   // 출전 선수 5명: 로스터 앞 5명(사람), AI는 능력·컨디션순
   G.starters = function (st, team) {
@@ -285,8 +285,10 @@
     for (const t of st.teams) if (t.human) {
       const rs = st.results.filter(r => r.season === st.season && r.phase === G.phaseOf(st) && r.week === st.week && (r.a === t.id || r.b === t.id)), r = rs[rs.length - 1];
       if (!r) continue;
-      const o = G.team(st, r.a === t.id ? r.b : r.a), me0 = r.a === t.id ? 0 : 1, sc = r.series || r.score;
-      news.push(`${t.name} ${r.winner === t.id ? '승리' : '패배'} vs ${o.name} (${r.series ? '세트' : '킬'} ${sc[me0]}:${sc[1 - me0]})`);
+      const o = G.team(st, r.a === t.id ? r.b : r.a);
+      if (o.human && r.winner !== t.id) continue; // 사람끼리 경기는 이긴 쪽 한 줄만
+      const me0 = r.a === t.id ? 0 : 1, sc = r.series || r.score;
+      news.push(o.human ? `${t.name} 승리 vs ${o.name} (${r.series ? '세트' : '킬'} ${sc[me0]}:${sc[1 - me0]})` : `${t.name} ${r.winner === t.id ? '승리' : '패배'} vs ${o.name} (${r.series ? '세트' : '킬'} ${sc[me0]}:${sc[1 - me0]})`);
     }
     for (const t of st.teams) {
       // 재정
@@ -316,7 +318,7 @@
           else p[plan.focus] = Math.min(99, +(p[plan.focus] + gain).toFixed(1));
         }
         if (G.overall(p) > p.potential) p.potential = G.overall(p); // 잠재력은 지금 종합보다 낮게 보이지 않게
-        if (t.human && G.overall(p) > before) news.push(`${p.name} 능력치 상승 (종합 ${before} → ${G.overall(p)})`);
+        if (t.human && G.overall(p) > before) news.push({ text: `${p.name} 능력치 상승 (종합 ${before} → ${G.overall(p)})`, tid: t.id }); // tid: 그 구단 감독에게만 보이는 소식
       }
       // AI 영입: 로스터가 적으면 보강, 이적 기간에는 주전보다 확실히 나은 자유계약 선수로 교체
       if (!t.human && G.marketOpen(st)) {
@@ -337,7 +339,7 @@
     // 자유계약 선수 컨디션 회복
     for (const p of G.freeAgents(st)) p.condition = clamp(p.condition + 10, 0, 100);
     st.week++;
-    if (news.length) st.news.push(...news.map(text => ({ week: st.week - 1, text })));
+    if (news.length) st.news.push(...news.map(x => typeof x === 'string' ? { week: st.week - 1, text: x } : { week: st.week - 1, ...x }));
     // 시즌 중간 밸런스 패치 (팀파이트 매니저처럼 시즌 도중에도 메타가 바뀜)
     st.regLen = st.regLen || st.schedule.length;
     if (G.isSplit(st) && st.week === Math.floor(st.regLen / 2)) {
@@ -559,6 +561,7 @@
   // 방출 위약금: 남은 계약 시즌 × 주급 4주치 (계약 만료 시즌이면 절반)
   G.releaseFee = p => Math.round(p.salary * 4 * Math.max(0.5, (p.contract ?? 1) - 0.5) / 10) * 10;
   G.release = function (st, team, pid) {
+    if (!st.players[pid] || !team.roster.includes(pid)) return '우리 선수가 아닙니다.';
     if (team.roster.length <= ROSTER_MIN) return `로스터는 최소 ${ROSTER_MIN}명이어야 합니다.`;
     const fee = G.releaseFee(st.players[pid]);
     if (team.budget < fee) return `위약금 ${fee}G가 부족합니다.`;
@@ -573,7 +576,7 @@
     for (const r of st.results) {
       if (r.season !== season || !r.specA) continue;
       [[r.specA, r.a], [r.specB, r.b]].forEach(([sp, tid]) => {
-        if (excludeTeam && tid === excludeTeam) return;
+        if (excludeTeam && (excludeTeam instanceof Set ? excludeTeam.has(tid) : tid === excludeTeam)) return;
         sp.picks.forEach(p => { const o = out[p.heroId]; if (!o) return; o.picks++; if (r.winner === tid) o.wins++; });
         (sp.bans || []).forEach(id => { if (out[id]) out[id].bans++; });
       });
@@ -583,7 +586,7 @@
   // 시즌 패치: 승률이 높은 영웅은 약하게, 낮은 영웅은 강하게 (표본 6판 이상)
   G.makePatch = function (st, minPicks = 6, maxChanges = 8) {
     // 패치는 리그 전체 메타 기준: 사람 구단 경기의 픽은 빼고 본다(내가 키운 영웅만 깎이는 일을 막음)
-    const hs = G.heroStats(st, st.season, (st.teams.find(t => t.human) || {}).id), notes = [];
+    const hs = G.heroStats(st, st.season, new Set(st.teams.filter(t => t.human).map(t => t.id))), notes = [];
     st.patch = st.patch || {};
     // 표본이 충분한 영웅 중 승률이 가장 크게 벗어난 순서로 몇 명만 손본다 (한 번에 메타를 다 뒤집지 않게)
     const cand = G.HEROES.map(h => { const o = hs[h.id]; return { h, o, wr: o.picks ? o.wins / o.picks : 0.5 }; })
@@ -734,6 +737,63 @@
   // 문서 크기를 줄이기 위해 지난 시즌 결과의 스냅샷은 지운다
   G.trimResults = function (st) {
     for (const r of st.results) if (r.season < st.season) { delete r.specA; delete r.specB; }
+  };
+
+
+  // ---------- 감독 행동 (온라인: 모든 사람이 같은 순서로 같은 행동을 적용해 같은 상태를 얻는다) ----------
+  // 각 함수는 { ok, msg } 를 돌려준다. 입력은 남이 보낸 값일 수 있으므로 모두 검사한다.
+  const R = (ok, msg) => ({ ok, msg });
+  const mine = (t, pid) => typeof pid === 'string' && t.roster.includes(pid);
+  G.ACTS = {
+    sign(st, t, a) { const p = st.players[a.pid]; if (!p) return R(false, '없는 선수입니다.'); const fee = G.signFee(p), e = G.sign(st, t, a.pid); return e ? R(false, e) : R(true, `${p.name} 선수를 영입했습니다. (−${fee}G)`); },
+    release(st, t, a) { const p = st.players[a.pid]; if (!p || !mine(t, a.pid)) return R(false, '우리 선수가 아닙니다.'); const fee = G.releaseFee(p), e = G.release(st, t, a.pid); return e ? R(false, e) : R(true, `${p.name} 선수를 방출했습니다. 위약금 −${fee}G`); },
+    resign(st, t, a) { const p = st.players[a.pid]; if (!p) return R(false, '없는 선수입니다.'); const fee = G.resignFee(p), e = G.resign(st, t, a.pid); return e ? R(false, e) : R(true, `${p.name} 선수와 2시즌 재계약했습니다. (−${fee}G)`); },
+    buy(st, t, a) { const p = st.players[a.pid]; if (!p) return R(false, '없는 선수입니다.'); const fee = G.transferFee(p, st), e = G.buyPlayer(st, t, a.pid); return e ? R(false, e) : R(true, `${p.name} 선수를 데려왔습니다. (이적료 −${fee.toLocaleString()}G)`); },
+    facUp(st, t, a) { if (!G.FACILITIES[a.k]) return R(false, '없는 시설입니다.'); const e = G.upgradeFacility(t, a.k); return e ? R(false, e) : R(true, `${G.FACILITIES[a.k].label} ${G.facLv(t, a.k)}단계 완공`); },
+    sponsor(st, t, a) { const i = a.i | 0; if (t.sponsor || !t.offers || !t.offers[i]) return R(false, '이미 스폰서가 있습니다.'); t.sponsor = t.offers[i]; return R(true, `${t.sponsor.name}(${t.sponsor.kind})와 스폰서 계약을 맺었습니다.`); },
+    move(st, t, a) { const i = t.roster.indexOf(a.pid), j = a.dir === 'up' ? i - 1 : i + 1; if (i < 0 || j < 0 || j >= t.roster.length) return R(false, ''); [t.roster[i], t.roster[j]] = [t.roster[j], t.roster[i]]; return R(true, ''); },
+    train(st, t, a) {
+      if (!mine(t, a.pid) || !(a.focus in G.TRAIN_OPTIONS)) return R(false, '');
+      const cur = t.train[a.pid] || {}, nx = { ...cur, focus: a.focus };
+      if (a.hero && G.HERO_BY_ID[a.hero]) nx.hero = a.hero;
+      if (nx.focus === 'hero' && !nx.hero) nx.hero = G.topHeroes(st.players[a.pid], 1)[0]?.[0];
+      t.train[a.pid] = nx; return R(true, '');
+    },
+    color(st, t, a) { if (!G.TEAM_COLORS.includes(a.color) || st.teams.some(x => x !== t && x.color === a.color)) return R(false, '다른 구단이 쓰는 색입니다.'); t.color = a.color; return R(true, ''); },
+  };
+  // 온라인 참가: 빈 AI 구단 하나를 맡는다. 첫 시즌 개막 전이면 방장과 같은 조건(종합 48 안팎 6명, 스폰서 직접 선택)으로 새로 꾸린다
+  G.joinTeam = function (st, uid, name) {
+    if (st.teams.some(t => t.owner === uid)) return R(false, '');
+    const t = st.teams.find(t => !t.human); if (!t) return R(false, '남은 구단이 없습니다.');
+    t.human = true; t.owner = uid; t.tactic = 'balanced'; t.train = {};
+    const nm = String(name || '').trim().slice(0, 16);
+    if (nm && !st.teams.some(x => x !== t && x.name === nm)) t.name = nm;
+    if (st.season === 1 && st.week === 0 && G.phaseOf(st) === 'spring' && !st.results.length) {
+      const rng = G.weekRng(st, 'join' + uid), used = new Set(Object.values(st.players).map(p => p.name));
+      t.roster.forEach(id => delete st.players[id]); t.roster = [];
+      for (const r of ['TANK', 'FIGHTER', 'ASSASSIN', 'MARKSMAN', 'MAGE', 'SUPPORT']) { const p = makePlayer(rng, used, 48, r); p.teamId = t.id; st.players[p.id] = p; t.roster.push(p.id); }
+      t.budget = 2500; t.sponsor = null;
+    }
+    t.roster.sort((a, b) => G.overall(st.players[b]) - G.overall(st.players[a]));
+    st.news.push({ week: st.week, text: `${t.name} 감독이 리그에 합류했습니다.` });
+    return R(true, `이제 ${t.name} 감독입니다.`);
+  };
+  // 행동 하나 적용 (ctx.clock: 지금 주차 번호)
+  G.applyAct = function (st, act, ctx) {
+    if (!act || typeof act.type !== 'string') return R(false, '');
+    const a = act.args || {};
+    if (act.type === 'join') return G.joinTeam(st, act.by, a.name);
+    const t = st.teams.find(t => t.human && t.owner === act.by); if (!t) return R(false, '');
+    if (act.type === 'ready') { t.ready = t.ready === ctx.clock ? -1 : ctx.clock; return R(true, ''); }
+    const f = G.ACTS[act.type]; if (!f) return R(false, '');
+    try { return f(st, t, a); } catch (e) { return R(false, ''); }
+  };
+  // 리그를 떠난 감독의 구단은 AI가 맡는다
+  G.releaseAbsent = function (st, memberUids) {
+    for (const t of st.teams) if (t.human && t.owner && !memberUids.includes(t.owner)) {
+      t.human = false; delete t.owner; delete t.prefs; t.tactic = 'balanced';
+      st.news.push({ week: st.week, text: `${t.name} 감독이 리그를 떠나 코치진이 구단을 맡습니다.` });
+    }
   };
 
   G.standings = st => [...st.teams].sort((a, b) => b.w - a.w || b.kd - a.kd || b.towers - a.towers);

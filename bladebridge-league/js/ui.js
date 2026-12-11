@@ -1,7 +1,7 @@
 // 화면 UI (빌드 도구 없는 순수 JS)
 (function (G) {
   const OLD_KEY = 'bladebridge_league_v1', SLOT_KEY = i => 'bladebridge_slot_' + i, SET_KEY = 'bladebridge_settings', SLOTS = [1, 2, 3];
-  const app = { st: null, tab: 'home', screen: 'boot', draft: null, match: null, hover: null, flash: '', slot: 1, back: 'menu', overlay: null };
+  const app = G.__app = { st: null, tab: 'home', screen: 'boot', draft: null, match: null, hover: null, flash: '', slot: 1, back: 'menu', overlay: null };
   const MENU_SCREENS = new Set(['title', 'menu', 'newgame', 'slots', 'settings', 'help', 'credits', 'online']);
   try { const o = localStorage.getItem(OLD_KEY); if (o && !localStorage.getItem(SLOT_KEY(1))) localStorage.setItem(SLOT_KEY(1), o); if (o) localStorage.removeItem(OLD_KEY); } catch (e) { /* 저장소 없음 */ }
   try { Object.assign(G.SETTINGS, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { /* 기본값 */ }
@@ -9,22 +9,35 @@
   const $app = document.getElementById('app');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const SIDE_COLORS = ['#3f86ff', '#ff4a3d'];
+  // 안내 문구는 4초 동안 유지(온라인에서 다른 사람의 저장으로 화면이 다시 그려져도 사라지지 않게)
+  function flashTick() {
+    if (app.flash && app.flash !== app.flashShown) { app.flashShown = app.flash; app.flashUntil = Date.now() + 4000; clearTimeout(app.flashT); app.flashT = setTimeout(() => { if (Date.now() >= app.flashUntil) { app.flash = ''; app.flashShown = ''; if (!['match', 'draft', 'replay'].includes(app.screen)) render(); } }, 4100); }
+  }
 
   // 상태 변경: 온라인 리그면 Firestore 트랜잭션, 혼자 모드면 로컬 저장. fn은 문자열을 돌려주면 안내 문구로 표시
-  async function act(fn) {
-    if (app.online) {
-      try { const msg = await G.Online.mutate(app.online.id, st => fn(st)); if (msg) { app.flash = esc(msg); render(); } }
-      catch (e) { app.flash = esc(e.message || String(e)); render(); }
-      return;
-    }
+  function act(fn) {
+    if (app.online) return; // 온라인 리그는 doMove(행동 기록)와 방장 진행(G.Online.step)으로만 상태가 바뀐다
     const msg = fn(app.st); if (msg) app.flash = esc(msg); save(); render();
+  }
+  // 감독 행동(영입·방출·훈련 등): 혼자 하기는 바로 적용, 온라인은 행동을 서버에 남기고 모두가 같은 규칙으로 적용한다
+  async function doMove(type, args, after) {
+    if (app.online) {
+      const trial = JSON.parse(JSON.stringify(app.st)), tt = G.humanTeam(trial);
+      const r = tt ? G.ACTS[type](trial, tt, args) : { ok: false, msg: '구단 배정을 기다리는 중입니다.' };
+      if (!r.ok) { if (r.msg) app.flash = esc(r.msg); return render(); }
+      if (app.busy) return; app.busy = true;
+      try { await G.Online.send(app.online.id, type, args); if (r.msg) app.flash = esc(r.msg); if (after) after(); }
+      catch (e) { app.flash = esc(e.message || String(e)); }
+      app.busy = false; return render();
+    }
+    const r = G.ACTS[type](app.st, G.humanTeam(app.st), args); if (r.msg) app.flash = esc(r.msg); if (r.ok && after) after(); save(); render();
   }
   function save() { if (!app.st || app.online) return; try { app.st.savedAt = Date.now(); localStorage.setItem(SLOT_KEY(app.slot), JSON.stringify(app.st)); } catch (e) { console.warn(e); } }
   // 저장이 깨졌으면 { broken: true } (슬롯 화면에 '손상된 저장'으로 보이고 지울 수 있음)
   function loadSlot(i) { let s; try { s = localStorage.getItem(SLOT_KEY(i)); } catch (e) { return null; } if (!s) return null; try { const st = JSON.parse(s); return st && Array.isArray(st.teams) && st.teams.length && st.players && st.schedule ? st : { broken: true }; } catch (e) { return { broken: true }; } }
   const slotsInfo = () => SLOTS.map(i => ({ i, st: loadSlot(i) }));
   const latestSlot = () => { const s = slotsInfo().filter(x => x.st && !x.st.broken).sort((a, b) => (b.st.savedAt || 0) - (a.st.savedAt || 0))[0]; return s ? s.i : null; };
-  function openSlot(i) { const st = loadSlot(i); if (!st || st.broken) return; app.slot = i; app.st = st; app.online = null; app.screen = 'main'; app.tab = 'home'; render(); }
+  function openSlot(i) { const st = loadSlot(i); if (!st || st.broken) return; app.slot = i; app.st = st; app.online = null; G.myTeamId = G.onlineUid = null; app.screen = 'main'; app.tab = 'home'; render(); }
 
   // ---------- 공용 조각 ----------
   // 영웅 초상화(역할색 테두리). 이미지가 없으면 onerror로 지워져 글자가 보임
@@ -175,7 +188,7 @@
       ${last ? `<button class="primary" data-act="openLeague" data-id="${esc(last)}">리그 ${esc(last)} 이어하기</button> ` : ''}
       <button data-act="createLeague">리그 개설 (방장)</button>
       <div class="row" style="margin-top:10px"><input id="joinCode" maxlength="6" placeholder="초대 코드" style="width:110px;margin:0"><button data-act="joinLeague">참가</button></div>
-      <details class="help"><summary>규칙</summary><p>구단 이름은 위 칸에 적은 이름을 씁니다. 방장이 한 주씩 경기를 돌리고, 그 전까지 각 감독이 로스터·훈련·밴픽 순서·전술을 정해 둡니다.</p></details>
+      <details class="help"><summary>규칙</summary><p>구단 이름은 위 칸에 적은 이름을 씁니다. 매주 마감 시각까지 각 감독이 로스터·훈련·밴픽 순서·전술을 정해 두고, 마감이 지나면 방장이 경기를 진행합니다. 밴픽·전술은 마감 전에는 방장을 포함해 아무도 볼 수 없습니다. 방장이 마감 뒤 이틀 넘게 진행하지 않으면 다른 감독이 방장을 넘겨받을 수 있습니다.</p></details>
       <button data-act="logout" style="font-size:12px">로그아웃</button></div>`;
   }
   // ---------- 부팅(불러오기) ----------
@@ -204,7 +217,7 @@
     let inner = '';
     if (S === 'title') {
       inner = `<div class="title-card"><div class="logo big">칼날다리 리그</div><div class="press">아무 키나 누르세요</div></div>
-        <div class="foot"><span>v0.17</span><span>© 칼날다리 리그 팀</span></div>`;
+        <div class="foot"><span>v0.18</span><span>© 칼날다리 리그 팀</span></div>`;
     } else if (S === 'menu') {
       const last = latestSlot(), lx = last && { i: last, st: loadSlot(last) };
       const n = slotsInfo().filter(x => x.st).length;
@@ -218,7 +231,7 @@
           <button class="mm-i sm" data-act="goScreen" data-id="settings">설정</button>
           <button class="mm-i sm" data-act="goScreen" data-id="help">도움말</button>
           <button class="mm-i sm" data-act="goScreen" data-id="credits">만든 사람들</button>
-        </nav></div><div class="foot"><span>v0.17</span><span>© 칼날다리 리그 팀</span></div>`;
+        </nav></div><div class="foot"><span>v0.18</span><span>© 칼날다리 리그 팀</span></div>`;
     } else if (S === 'newgame') {
       const ng = app.ng = app.ng || { name: '', mark: '', color: PALETTE[0], shape: 'shield', diff: 'normal', slot: (slotsInfo().find(x => !x.st) || { i: 1 }).i, ok: false };
       const occupied = !!loadSlot(ng.slot);
@@ -263,8 +276,8 @@
     } else if (S === 'online') {
       inner = `<div class="panel"><h2>친구와 온라인 리그</h2><label>구단 이름</label><input id="teamName" maxlength="16" placeholder="예: 우리동네 FC" value="">${onlineStartHtml().replace(/^<div class="panel"><h3>친구와 온라인 리그/, '<div><h3 class="dim" style="font-size:13px">')}<div class="row" style="margin-top:12px">${back}</div></div>`;
     }
+    flashTick();
     $app.innerHTML = `<div class="title-bg"><div class="sky" style="background-image:url(${titleSky()})"></div><canvas id="demo" width="${G.MAP.W}" height="${G.MAP.H + 40}"></canvas></div><div class="start ${S}">${app.flash ? `<div class="panel hot flash">${app.flash}</div>` : ''}${inner}</div>`;
-    app.flash = '';
     if (S === 'menu') document.querySelector('.mm-i:not(:disabled)')?.focus({ preventScroll: true });
     startDemo();
   }
@@ -339,16 +352,17 @@
   }
 
   function renderMain() {
+    if (app.online && !human()) { $app.innerHTML = `<div class="wrap"><div class="panel"><h2>구단 배정 중</h2><p class="dim">리그 ${esc(app.online.id)}에서 맡을 구단을 정하고 있습니다. 오래 걸리면 새로고침하세요.</p><button data-act="toMainMenu">메인 메뉴로</button></div></div>`; return; }
     const body = { home: tabHome, prep: tabPrep, roster: tabRoster, training: tabTraining, market: tabMarket, club: tabClub, league: tabLeague, heroes: tabHeroes }[app.tab]();
     const sys = app.overlay === 'sys' ? `<div class="sys-ov"><div class="panel menu"><h2>메뉴</h2><div class="menu-list">
       <button class="primary mi" data-act="sysMenu"><b>계속하기</b></button>
       <button class="mi" data-act="goScreen" data-id="settings"><b>설정</b></button>
       <button class="mi" data-act="goScreen" data-id="help"><b>도움말</b></button>
-      <button class="mi" data-act="toMainMenu"><b>${app.online ? '리그 나가기' : '저장하고 메인 메뉴로'}</b><span class="dim">${app.online ? '온라인 리그 기록은 서버에 남습니다' : `슬롯 ${app.slot}에 자동 저장됨`}</span></button></div></div></div>` : '';
+      <button class="mi" data-act="toMainMenu"><b>${app.online ? '메인 메뉴로' : '저장하고 메인 메뉴로'}</b><span class="dim">${app.online ? '리그는 서버에서 계속됩니다. 탈퇴는 홈 화면에서' : `슬롯 ${app.slot}에 자동 저장됨`}</span></button></div></div></div>` : '';
     const pov = app.overlay && app.overlay.startsWith('player:') && app.st.players[app.overlay.slice(7)] ? playerCard(app.st.players[app.overlay.slice(7)]) : '';
     const cel = celebration();
+    flashTick();
     $app.innerHTML = topBar() + `<div class="wrap">${app.flash ? `<div class="panel hot flash">${app.flash}</div>` : ''}${body}</div>` + sys + pov + cel;
-    app.flash = '';
   }
 
   // 시즌 종료 연출: 우승·준우승이면 한 번만 전체 화면으로
@@ -549,14 +563,14 @@
         const place = hon && hon.champ === t.id ? '우승' : hon && hon.runner === t.id ? '준우승' : (st.seeds || []).includes(t.id) ? '플레이오프 진출' : `정규 ${table.indexOf(t) + 1}위`;
         return banner + `<div class="panel"><h2>${phaseLabel(st)} 종료</h2>
           <p>우리 구단: <b>${place}</b> (정규 ${t.w}승 ${t.l}패) · 천하제일전 포인트 <b class="gold">${(st.points || {})[t.id] || 0}</b></p>
-          ${ph === 'spring' ? '<p class="dim">다음은 여름 시즌입니다. 개막 주에 이적 기간이 열리고, 여름 성적은 포인트가 더 큽니다.</p><button class="primary" data-act="nextStage">여름 시즌 시작 ▶</button>' : '<p class="dim">여름 우승팀과 포인트 상위 팀이 천하제일전에 나가고, 다음 두 팀은 대표 선발전을 치릅니다.</p><button class="primary" data-act="nextStage">천하제일전 진출팀 발표 ▶</button>'}</div>` + standingsPanel() + honorsPanel();
+          ${ph === 'spring' ? '<p class="dim">다음은 여름 시즌입니다. 개막 주에 이적 기간이 열리고, 여름 성적은 포인트가 더 큽니다.</p>' + (app.online ? onlineStepBox() : '<button class="primary" data-act="nextStage">여름 시즌 시작 ▶</button>') : '<p class="dim">여름 우승팀과 포인트 상위 팀이 천하제일전에 나가고, 다음 두 팀은 대표 선발전을 치릅니다.</p>' + (app.online ? onlineStepBox() : '<button class="primary" data-act="nextStage">천하제일전 진출팀 발표 ▶</button>')}</div>` + standingsPanel() + honorsPanel();
       }
       const yr = (st.honors || []).filter(h => h.season === st.season);
       return banner + `<div class="panel"><h2>시즌 ${st.season} 결산</h2><h3>우리 구단</h3>${ourYear(st, t)}<h3>우승팀</h3>
         <div class="yr">${yr.map(h => { const c = G.team(st, h.champ); return `<div class="yr-i"><span class="dim">${KIND_LABEL[h.kind] || ''}</span>${c ? crest(c, 18, true) : ''}<b style="color:${c ? c.color : 'inherit'}">${esc(h.champName)}</b>${h.champ === t.id ? ' <span class="gold">우리</span>' : ''}</div>`; }).join('')}</div>
         ${seasonAwards()}${expiringPanel()}
         <p class="dim">비시즌: 전원 한 살 추가, 신인 FA 등장, 밸런스 패치. 계약이 끝난 선수는 다음 시즌 개막 주 이적 시장에 나옵니다. 다음 시즌은 봄 시즌부터 다시 시작하며, 이번 시즌 경기 다시보기는 지워집니다(기록과 순위는 남음).</p>
-        <button class="primary" data-act="newSeason">다음 시즌 시작</button></div>` + honorsPanel();
+        ${app.online ? onlineStepBox() : '<button class="primary" data-act="newSeason">다음 시즌 시작</button>'}</div>` + honorsPanel();
     }
     if ((app.opening || st.openingPending) && !app.online) return openingScreen();
     if (app.online) return onlineHome();
@@ -592,43 +606,94 @@
         <span class="dim">${r.minutes}분</span>${r.specA ? `<button data-act="replay" data-i="${i}">다시보기</button>` : ''}</div>`;
     }).join('');
   }
+  // 상대 정보(혼자 하기 홈과 온라인 경기 준비에서 같이 씀)
+  function oppInfo(st, mm, opp) {
+    const oppTop = G.starters(st, opp).map(p => `${esc(p.name)} <span class="dim">(${roleLabel(p.role)} ${G.overall(p)})</span>`).join(', ');
+    const rs = st.results.filter(r => r.season === st.season && (r.a === opp.id || r.b === opp.id) && r.specA).slice(-3).reverse();
+    const heroes = {}; st.results.filter(r => r.season === st.season && r.specA && (r.a === opp.id || r.b === opp.id)).forEach(r => (r.a === opp.id ? r.specA : r.specB).picks.forEach(p => { heroes[p.heroId] = (heroes[p.heroId] || 0) + 1; }));
+    const fav = Object.entries(heroes).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id, n]) => `${G.HERO_BY_ID[id].name} ${n}회`).join(', ');
+    return `<p class="dim">상대 주전: ${oppTop}</p>
+      ${rs.length ? `<p class="dim">상대 최근 경기: ${rs.map(r => { const sp = r.a === opp.id ? r.specA : r.specB; return `${r.winner === opp.id ? '<span class="green">승</span>' : '<span class="red">패</span>'} ${G.TACTICS[sp.tactic]?.label || ''}`; }).join(' · ')}</p>` : ''}
+      ${fav ? `<p class="dim">상대가 이번 시즌 자주 고른 영웅: ${fav}</p>` : ''}
+      <p class="dim">${mm.side === 0 ? '블루 진영 · 선밴 선픽' : '레드 진영 · 막픽'}</p>`;
+  }
+  const fmtTime = ms => { const d = new Date(ms); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const fmtLeft = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 * 24 ? `${Math.floor(m / 1440)}일 ${Math.floor(m % 1440 / 60)}시간` : m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`; };
+  const managerOf = t => { const O = app.online; if (!O || !t || !t.human || !t.owner) return ''; return O.names[t.owner] || '감독'; };
+  // 방장 진행 버튼 이름: 주간 경기 / 여름 시즌 / 천하제일전 발표 / 다음 시즌
+  const stepLabel = st => st.seasonOver ? '다음 시즌 시작' : st.splitOver ? (G.phaseOf(st) === 'spring' ? '여름 시즌 시작' : '천하제일전 진출팀 발표') : `${weekLabel(st)} 경기 진행`;
+  // 온라인 진행 상자: 마감 시각, 방장 버튼, 방장 넘겨받기
+  function onlineStepBox() {
+    const st = app.st, O = app.online, now = Date.now(), closed = O.closed || now >= O.deadline, isOwner = O.owner === G.Online.uid();
+    const hours = app.dlHours || 24;
+    let h = `<p>${closed ? `<b class="gold">마감됨</b> <span class="dim">(${fmtTime(O.deadline)})</span> · 이제 바꿀 수 없습니다.` : `마감 <b>${fmtTime(O.deadline)}</b> <span class="dim">· 남은 시간 ${fmtLeft(O.deadline - now)}</span>`}</p>`;
+    if (isOwner) {
+      const sel = [1, 6, 24, 48].map(x => `<button class="${hours === x ? 'primary' : ''}" data-act="dlHours" data-id="${x}" style="font-size:12px;padding:3px 8px">${x < 24 ? x + '시간' : x / 24 + '일'}</button>`).join('');
+      h += closed
+        ? `<p style="margin-top:10px"><button class="primary" data-act="advance" ${app.busy ? 'disabled' : ''}>${stepLabel(st)} (방장)</button></p><p class="dim" style="font-size:12px">다음 마감: 진행 시각부터 ${sel}<br>이적 기간이 열리는 주와 시즌이 바뀌는 때는 최소 이틀을 줍니다. 준비하지 않은 구단은 지난 설정과 코치 판단으로 뜁니다.</p>`
+        : (() => { const allReady = st.teams.filter(t => t.human).every(t => t.ready === O.clock), longWeek = G.marketOpen(st) || st.seasonOver;
+          return longWeek && !allReady ? `<p class="dim" style="font-size:12px;margin-top:10px">이적 기간·재계약 기간에는 모든 감독이 '준비 완료'를 눌러야 마감을 앞당길 수 있습니다.</p>`
+            : `<p style="margin-top:10px"><button data-act="closeNow">${app.armClose ? '정말 지금 마감할까요? 한 번 더 누르세요' : '지금 마감하기 (방장)'}</button></p><p class="dim" style="font-size:12px">마감하면 모든 감독(방장 포함)의 이번 주 준비가 잠기고, 그때부터 진행할 수 있습니다.</p>`; })();
+    } else {
+      h += `<p class="dim">방장(${esc(O.names[O.owner] || '감독')})이 마감 뒤에 진행합니다.</p>`;
+      if (now > O.deadline + 48 * 3600e3) h += `<p><button data-act="takeOwner">방장 넘겨받기</button> <span class="dim" style="font-size:12px">마감 뒤 이틀 넘게 진행이 없어 넘겨받을 수 있습니다.</span></p>`;
+    }
+    return h;
+  }
+  function hostStep() {
+    const O = app.online; if (!O || app.busy) return;
+    app.busy = true; render();
+    return G.Online.step(O.id, O.clock, Date.now() + (app.dlHours || 24) * 3600e3).then(msg => { app.busy = false; app.flash = esc(msg + ' 완료'); render(); }, e => { app.busy = false; app.flash = esc(e.message || String(e)); render(); });
+  }
   function onlineHome() {
     const st = app.st, me = human(), O = app.online;
+    if (!me) return `<div class="panel"><h2>구단 배정 중</h2><p class="dim">잠시만 기다려 주세요. 오래 걸리면 새로고침하세요.</p></div>`;
     const mm = myMatch(), opp = mm ? (mm.side === 0 ? mm.b : mm.a) : null;
-    const humans = st.teams.filter(t => t.human);
-    const ready = humans.map(t => `<span class="tag" style="color:${t.readyWeek === st.week ? 'var(--green)' : 'var(--dim)'}">${esc(t.name)} ${t.readyWeek === st.week ? '준비 완료' : '준비 중'}</span>`).join(' ');
-    const last = st.results.filter(r => r.season === st.season && r.week === st.week - 1);
-    const news = st.news.slice(-10).reverse();
-    const isOwner = O.owner === G.Online.uid();
+    const humans = st.teams.filter(t => t.human), isOwner = O.owner === G.Online.uid(), myUid = G.Online.uid();
+    const ph = G.phaseOf(st), last = st.week > 0 ? st.results.filter(r => r.season === st.season && r.phase === ph && r.week === st.week - 1) : [];
+    const news = st.news.filter(n => !n.tid || n.tid === me.id).slice(-10).reverse();
+    const mgr = humans.map(t => { const u = t.owner, rd = t.ready === O.clock;
+      const ctl = isOwner && u !== myUid ? ` <button data-act="giveOwner" data-id="${esc(u)}" style="font-size:11px;padding:2px 6px">${app.armGive === u ? '확인: 방장 넘기기' : '방장 넘기기'}</button> <button data-act="kick" data-id="${esc(u)}" style="font-size:11px;padding:2px 6px">${app.armKick === u ? '확인: 내보내기' : '내보내기'}</button>` : '';
+      return `<div class="row" style="margin:3px 0">${crest(t, 18, true)}<b style="color:${t.color}">${esc(t.name)}</b> <span class="dim">${esc(managerOf(t))}${u === O.owner ? ' · 방장' : ''}</span> <span class="tag" style="color:${rd ? 'var(--green)' : 'var(--dim)'}">${rd ? '준비 완료' : '준비 중'}</span>${ctl}</div>`; }).join('');
     return sponsorCard() + `<div class="grid2">
       <div class="panel"><h2>${G.isPlayoffWeek(app.st) || !G.isSplit(app.st) ? `<span class="gold">${weekLabel(app.st)}</span>` : '이번 주 경기'}</h2>
-        ${opp ? poster(me, opp) : '<p>이번 주는 경기가 없습니다.</p>'}
-        <p>${ready}</p>
-        <button data-tab="prep">경기 준비하기</button>
-        <button class="${me.readyWeek === st.week ? '' : 'primary'}" data-act="ready">${me.readyWeek === st.week ? '준비 취소' : '준비 완료'}</button>
-        ${isOwner ? `<p style="margin-top:12px"><button class="primary" data-act="advance">이번 주 경기 진행 (방장)</button></p><p class="dim" style="font-size:12px">준비 안 한 구단은 지난 설정과 코치 판단으로 뜁니다.</p>` : '<p class="dim">방장이 돌리면 결과가 여기 뜹니다.</p>'}
-        <p class="dim" style="font-size:12px">친구 초대 코드: <b>${esc(O.id)}</b></p>
+        ${opp ? poster(me, opp) + oppInfo(st, mm, opp) : byeText(st, me)}
+        ${onlineStepBox()}
+        <p style="margin-top:10px"><button data-tab="prep">경기 준비하기</button>
+        <button class="${me.ready === O.clock ? '' : 'primary'}" data-act="ready" ${O.closed || Date.now() >= O.deadline ? 'disabled' : ''}>${me.ready === O.clock ? '준비 취소' : '준비 완료'}</button></p>
+        <p class="dim" style="font-size:12px">'준비 완료'는 다른 감독에게 보이는 표시입니다. 마감 전까지는 계속 고칠 수 있습니다.</p>
+        <h3 style="margin-top:12px">감독들</h3>${mgr}
+        <p class="dim" style="font-size:12px;margin-top:8px">친구 초대 코드: <b>${esc(O.id)}</b> (최대 6명)</p>
+        ${isOwner ? '' : `<p><button data-act="leaveLeague" style="font-size:12px">${app.armLeave ? '정말 나갈까요? 구단은 코치진이 맡습니다' : '리그 탈퇴'}</button></p>`}
       </div>
       <div class="panel"><h2>지난주 결과</h2>${resultsList(last) || '<p class="dim">아직 없습니다.</p>'}
         <h3 style="margin-top:12px">소식</h3><ul class="news">${news.map(n => `<li><span class="dim">${newsLabel(n)}</span> ${esc(n.text)}</li>`).join('')}</ul></div>
     </div>` + standingsPanel();
   }
 
-  // ---------- 경기 준비 (온라인: 밴·픽 우선순위와 전술을 미리 정해 둠) ----------
+  // ---------- 경기 준비 (온라인: 밴·픽 우선순위와 전술을 미리 정해 둠. 마감 전엔 나만 봄) ----------
+  function myPrep() { const p = app.prepLocal || app.prep || {}; return { bans: (p.bans || []).slice(), picks: (p.picks || []).slice(), tactic: p.tactic || 'balanced' }; }
+  function savePrep(pr) {
+    app.prepLocal = pr; render();
+    G.Online.savePrep(app.online.id, pr).then(() => { }, e => { app.prepLocal = null; app.flash = esc(e.message); render(); });
+  }
   function tabPrep() {
-    const t = human(), prefs = t.prefs || { bans: [], picks: [] };
-    const starters = G.starters(app.st, t);
+    const t = human(), prefs = myPrep(), locked = app.online.closed || Date.now() >= app.online.deadline;
+    const starters = G.starters(app.st, t), mm = myMatch(), opp = mm ? (mm.side === 0 ? mm.b : mm.a) : null;
+    const dis = locked ? 'disabled' : '';
     const sel = (kind, i) => {
       const cur = (prefs[kind] || [])[i] || '';
       const ROLE_ORDER = Object.keys(G.ROLES), best = id => Math.max(...starters.map(p => G.mastery(p, id)));
       const opts = G.HEROES.slice().sort(kind === 'bans' ? (a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || best(a.id) - best(b.id) : (a, b) => best(b.id) - best(a.id))
         .map(h => `<option value="${h.id}" ${cur === h.id ? 'selected' : ''}>${h.name} (${roleLabel(h.role)}, 우리 최고 숙련 ${Math.round(Math.max(...starters.map(p => G.mastery(p, h.id))))})</option>`).join('');
-      return `<div style="margin-bottom:6px">${i + 1}순위 <select data-pref="${kind}" data-i="${i}"><option value="">코치 판단</option>${opts}</select></div>`;
+      return `<div style="margin-bottom:6px">${i + 1}순위${kind === 'bans' && i === 2 ? ' <span class="dim">(예비)</span>' : ''} <select data-pref="${kind}" data-i="${i}" ${dis}><option value="">코치 판단</option>${opts}</select></div>`;
     };
-    return `<div class="grid2">
-      <div class="panel"><h2>밴 우선순위</h2><p class="dim">위에서부터, 남아 있는 영웅을 밴. 상대가 잘 다루는 영웅을 고르세요(목록은 포지션 순, 우리가 익숙한 영웅은 아래쪽).</p>${(() => { const both = (prefs.bans || []).filter(id => id && (prefs.picks || []).includes(id)); return both.length ? `<p class="red">밴과 픽에 같은 영웅이 있습니다: ${both.map(id => G.HERO_BY_ID[id].name).join(', ')}. 밴하면 우리도 고를 수 없습니다.</p>` : ''; })()}${[0, 1, 2].map(i => sel('bans', i)).join('')}
+    return `${locked ? '<div class="panel hot"><b>이번 주 준비가 마감되었습니다.</b> <span class="dim">방장이 진행하면 이 설정으로 경기를 치르고, 다음 주 준비가 열립니다.</span></div>' : `<p class="dim">여기서 정한 밴픽·전술은 마감(${fmtTime(app.online.deadline)}) 전까지 나만 볼 수 있습니다.</p>`}
+      ${opp ? `<div class="panel"><h2>이번 상대: <span style="color:${opp.color}">${esc(opp.name)}</span></h2>${oppInfo(app.st, mm, opp)}</div>` : ''}
+      <div class="grid2">
+      <div class="panel"><h2>밴 우선순위</h2><p class="dim">팀당 2명을 밴합니다. 위에서부터 남아 있는 영웅을 밴하고, 3순위는 앞의 영웅이 이미 밴·픽됐을 때 쓰는 예비입니다. 목록은 포지션 순, 우리가 익숙한 영웅은 아래쪽.</p>${(() => { const both = (prefs.bans || []).filter(id => id && (prefs.picks || []).includes(id)); return both.length ? `<p class="red">밴과 픽에 같은 영웅이 있습니다: ${both.map(id => G.HERO_BY_ID[id].name).join(', ')}. 밴하면 우리도 고를 수 없습니다.</p>` : ''; })()}${[0, 1, 2].map(i => sel('bans', i)).join('')}
         <h2 style="margin-top:14px">전술</h2>
-        ${Object.entries(G.TACTICS).map(([k, x]) => `<label style="display:block;margin-bottom:8px"><input type="radio" name="teamTactic" value="${k}" ${t.tactic === k ? 'checked' : ''}> <b>${x.label}</b> <span class="dim">${x.desc}</span></label>`).join('')}
+        ${Object.entries(G.TACTICS).map(([k, x]) => `<label style="display:block;margin-bottom:8px"><input type="radio" name="teamTactic" value="${k}" ${prefs.tactic === k ? 'checked' : ''} ${dis}> <b>${x.label}</b> <span class="dim">${x.desc}</span></label>`).join('')}
       </div>
       <div class="panel"><h2>픽 우선순위</h2><p class="dim">위에서부터, 남아 있는 영웅을 픽. 다 막히면 코치 판단. 포지션 배정은 숙련도 합이 가장 높게 자동.</p>${[0, 1, 2, 3, 4, 5, 6, 7].map(i => sel('picks', i)).join('')}</div>
     </div>`;
@@ -638,7 +703,7 @@
     const st = app.st, me = human();
     if (G.phaseOf(st) === 'worlds' && st.world && st.world.groups) return `<div class="panel"><h2>천하제일전 조별 리그</h2><div class="grid2">${['A', 'B'].map(g => `<div><h3>${g}조</h3><table><tr><th>#</th><th>구단</th><th>지역</th><th>승</th><th>패</th><th>킬 득실</th></tr>${G.groupTable(st, g).map((t, i) => `<tr class="${t === me ? 'me' : ''}"><td>${rankBadge(i)}</td><td>${crest(t, 20, true)}<span style="color:${t.color}">${esc(t.name)}</span></td><td class="dim">${t.region || '칼날다리 리그'}</td><td>${t.w}</td><td>${t.l}</td><td>${t.kd > 0 ? '+' : ''}${t.kd}</td></tr>`).join('')}</table></div>`).join('')}</div><p class="dim">각 조 1·2위가 4강(3판 2선승)에 오르고, 결승은 5판 3선승입니다.</p></div>` + pointsPanel();
     return pointsPanel() + `<div class="panel"><h2>${G.phaseOf(st) === 'qual' ? '여름 시즌 최종' : phaseLabel(st)} 순위</h2><table><tr><th>#</th><th>구단</th><th>승</th><th>패</th><th>킬 득실</th><th>포탑</th><th>예산</th></tr>
-      ${(() => { const started = st.teams.some(x => x.w + x.l > 0); return G.standings(st).map((t, i) => `<tr class="${t === me ? 'me' : ''}"><td>${started ? rankBadge(i) : '<span class="dim">–</span>'}</td><td>${crest(t, 20, true)}<span style="color:${t.color}">${esc(t.name)}</span></td><td>${t.w}</td><td>${t.l}</td><td>${t.kd > 0 ? '+' : ''}${t.kd}</td><td>${t.towers}</td><td class="dim">${t.budget.toLocaleString()}</td></tr>`).join(''); })()}
+      ${(() => { const started = st.teams.some(x => x.w + x.l > 0); return G.standings(st).map((t, i) => `<tr class="${t === me ? 'me' : ''}"><td>${started ? rankBadge(i) : '<span class="dim">–</span>'}</td><td>${crest(t, 20, true)}<span style="color:${t.color}">${esc(t.name)}</span>${managerOf(t) ? ` <span class="dim" style="font-size:11px">${esc(managerOf(t))}</span>` : ''}</td><td>${t.w}</td><td>${t.l}</td><td>${t.kd > 0 ? '+' : ''}${t.kd}</td><td>${t.towers}</td><td class="dim">${t.budget.toLocaleString()}</td></tr>`).join(''); })()}
     </table></div>`;
   }
 
@@ -668,7 +733,7 @@
           <div class="lu-m"><i style="width:${p.condition}%;background:var(--green)"></i></div><span class="dim" style="font-size:11px">컨디션 ${Math.round(p.condition)}</span></div>`; }).join('')}</div>
       <p class="dim" style="margin-top:12px">위 5명 주전 · 주급 합계 <b class="gold">${pay}G</b> / 주 · 재계약·방출은 선수 이름을 눌러서</p>
       <div style="overflow:auto"><table>${playerHead('<th></th>', true)}${ps.map((p, i) => playerRow(p, i, { order: true })).join('')}</table></div>
-      <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>판단력</b> 빠질 타이밍, 스킬 대상, 여러 명 맞히기. <b>팀워크</b> 연계 피해: 아군과 같은 적을 함께 칠 때 피해가 늘어남(50 미만이면 오히려 줄어듦), 집중 공격을 더 잘 맞춤. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 고른 스폰서 금액, 경기 수당 승리 300G·패배 100G. 방출하면 위약금.</p></details>
+      <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>판단력</b> 빠질 타이밍, 스킬 대상, 여러 명 맞히기. <b>팀워크</b> 연계 피해: 아군과 같은 적을 함께 칠 때 피해가 늘어남(50 미만이면 오히려 줄어듦), 집중 공격을 더 잘 맞춤. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 고른 스폰서 금액, 경기 수당 승리 ${G.MATCH_PAY[0]}G·패배 ${G.MATCH_PAY[1]}G. 방출하면 위약금.</p></details>
       ${traitDict()}
     </div>`;
   }
@@ -694,7 +759,8 @@
         <span>${lv ? f.desc(lv) : '<span class="dim">아직 없음</span>'}</span>${max ? '<span class="dim">최고 단계</span>' : `<span class="dim">다음: ${f.desc(lv + 1)}</span>`}
         ${max ? '' : `<button class="${t.budget >= cost ? 'primary' : ''}" data-act="facUp" data-id="${k}" ${t.budget >= cost ? '' : 'disabled'}>${lv ? '증축' : '짓기'} ${cost.toLocaleString()}G</button>`}<span class="dim" style="font-size:11px">유지비 단계당 주 ${G.FAC_UPKEEP}G</span></div></div>`;
     }).join('');
-    return `<div class="panel"><h2>시설</h2><div class="facs">${cards}</div></div>
+    const colorPick = app.online ? `<div class="panel"><h2>구단 색</h2><p class="dim">다른 구단이 쓰지 않는 색만 고를 수 있습니다.</p><div class="row">${G.TEAM_COLORS.map(c => { const used = st.teams.some(x => x !== t && x.color === c); return `<button data-act="teamColor" data-id="${c}" ${used ? 'disabled' : ''} title="${used ? '사용 중' : ''}" style="width:34px;height:26px;padding:0;background:${c};${t.color === c ? 'outline:2px solid var(--fg);outline-offset:2px' : ''};opacity:${used ? 0.25 : 1}"></button>`; }).join('')}</div></div>` : '';
+    return colorPick + `<div class="panel"><h2>시설</h2><div class="facs">${cards}</div></div>
       <div class="panel"><h2>재정 <span class="dim" style="font-size:12px">한 주 기준</span></h2><table class="fin">
         <tr><td>스폰서 ${esc(sp.name)}${sp.kind ? ` <span class="dim">(${sp.kind})</span>` : ''}</td><td class="green">+${sp.weekly}</td></tr>
         ${sp.win ? `<tr><td>스폰서 승리 보너스 <span class="dim">(이길 때마다)</span></td><td class="green">+${sp.win}</td></tr>` : ''}${sp.champ ? `<tr><td>스폰서 우승 보너스 <span class="dim">(여름 시즌·천하제일전 우승 때)</span></td><td class="green">+${sp.champ.toLocaleString()}</td></tr>` : ''}
@@ -815,7 +881,7 @@
       return `<tr><td>${glyph(h, 24)} <b>${h.name}</b> <span class="dim" style="font-size:12px">${h.title || ''}</span></td><td>${roleBadge(h.role)}</td><td>${o.picks}</td><td>${o.bans}</td><td>${wr === null ? '-' : wr + '%'}</td><td>${pm ? `<span class="${pm > 1 ? 'green' : 'red'}">×${pm}</span>` : '-'}</td></tr>`;
     }).join('');
     return `<div class="panel"><h2>영웅 도감 <span class="dim" style="font-size:12px">${G.HEROES.length}명 · 시즌 ${st.season} ${games}경기 기준</span></h2>${byRole}
-      <details class="help"><summary>픽·밴 순위표</summary><p class="dim">비시즌 패치: 6판 이상 나온 영웅 중 승률 높으면 너프, 낮으면 버프 (3~6%).</p>
+      <details class="help"><summary>픽·밴 순위표</summary><p class="dim">밸런스 패치는 시즌 중간(봄 5주차)과 비시즌에 있습니다. 표본이 충분한 영웅 중 승률이 높으면 너프, 낮으면 버프하고, 폭은 승률이 벗어난 만큼(3~12%)입니다.</p>
       <table><tr><th>영웅</th><th>역할</th><th>픽</th><th>밴</th><th>승률</th><th>패치</th></tr>${statRows}</table></details></div>`;
   }
 
@@ -1124,7 +1190,7 @@
       case 'new': {
         const ng = app.ng || {}, tm = ngTeam();
         if (loadSlot(ng.slot || 1) && !ng.ok) return;
-        app.slot = ng.slot || 1; app.online = null;
+        app.slot = ng.slot || 1; app.online = null; G.myTeamId = G.onlineUid = null;
         app.st = G.newLeague({ teamName: tm.name, teamColor: tm.color, mark: (ng.mark || '').trim() || undefined, shape: tm.shape, difficulty: ng.diff || 'normal' });
         app.ng = null; save(); app.screen = 'main'; app.tab = 'home'; return render();
       }
@@ -1139,12 +1205,12 @@
       case 'closeOv': if (b.classList.contains('pl-ov') && e.target.closest('[data-stop]')) return; app.overlay = null; return render();
       case 'mkRole': app.mkRole = id; return render();
       case 'dRole': app.draftRole = id; return render();
-      case 'trainSet': { const k = b.dataset.k; return doAct(st => { const tt = G.humanTeam(st); tt.train[id] = { ...(tt.train[id] || {}), focus: k }; if (k === 'hero' && !tt.train[id].hero) tt.train[id].hero = G.topHeroes(st.players[id], 1)[0]?.[0]; }); }
-      case 'trainHero': { const k = b.dataset.k; return doAct(st => { const tt = G.humanTeam(st); tt.train[id] = { ...(tt.train[id] || {}), focus: 'hero', hero: k }; }); }
-      case 'buy': return doAct(st => { const p = st.players[id], fee = G.transferFee(p, st); const r = G.buyPlayer(st, G.humanTeam(st), id); if (!r) app.overlay = null; return r || `${p.name} 선수를 데려왔습니다. (이적료 −${fee.toLocaleString()}G)`; });
+      case 'trainSet': return doMove('train', { pid: id, focus: b.dataset.k });
+      case 'trainHero': return doMove('train', { pid: id, focus: 'hero', hero: b.dataset.k });
+      case 'buy': return doMove('buy', { pid: id }, () => { app.overlay = null; });
       case 'setBack': app.screen = app.back || 'menu'; return render();
       case 'sysMenu': app.overlay = app.overlay === 'sys' ? null : 'sys'; return render();
-      case 'toMainMenu': save(); if (app.unwatch) { app.unwatch(); app.unwatch = null; } app.online = null; app.overlay = null; app.screen = 'menu'; return render();
+      case 'toMainMenu': save(); if (app.unwatch) { app.unwatch(); app.unwatch = null; } app.online = null; G.myTeamId = G.onlineUid = null; app.overlay = null; app.screen = 'menu'; return render();
       case 'pause': return togglePause();
       case 'toDraft': return startDraft();
       case 'autoMatch': return autoMatch();
@@ -1155,30 +1221,29 @@
       case 'toHome': window.scrollTo(0, 0); cancelAnimationFrame(app.match?.raf); app.match = null; app.draft = null; app.screen = 'main'; app.tab = 'home'; return render();
       case 'skipWeek': { const before = app.online ? null : snapWeek(); return doAct(st => { G.playWeek(st, human().id); G.endWeek(st); if (before) makeReport(before, null); }); }
       case 'closeReport': app.report = null; return render();
-      case 'nextStage': app.report = null; return doAct(st => { if (st.splitOver) { G.nextStage(st); if (G.phaseOf(st) === 'summer') { app.opening = true; st.openingPending = true; } } });
-      case 'newSeason': app.report = null; return doAct(st => { if (st.seasonOver) { G.newSeason(st); app.opening = true; st.openingPending = true; } });
+      case 'nextStage': app.report = null; if (app.online) return hostStep(); return doAct(st => { if (st.splitOver) { G.nextStage(st); if (G.phaseOf(st) === 'summer') { app.opening = true; st.openingPending = true; } } });
+      case 'newSeason': app.report = null; if (app.online) return hostStep(); return doAct(st => { if (st.seasonOver) { G.newSeason(st); app.opening = true; st.openingPending = true; } });
       case 'skipToEnd': app.report = null; return doAct(st => { const me = G.humanTeam(st); let g = 0; while (g++ < 20 && !st.seasonOver && !G.isSplit(st)) { if ((st.schedule[st.week] || []).some(m => m.includes(me.id))) break; G.playWeek(st, me.id); G.endWeek(st); } });
       case 'closeGuide': if (app.st && app.st.guide) { app.st.guide.on = false; save(); } return render();
       case 'closeOpening': app.opening = false; if (app.st) { delete app.st.openingPending; save(); } window.scrollTo(0, 0); return render();
-      case 'up': case 'down': return doAct(st => {
-        const t = G.humanTeam(st), i = t.roster.indexOf(id), j = act === 'up' ? i - 1 : i + 1;
-        if (i < 0 || j < 0 || j >= t.roster.length) return;
-        [t.roster[i], t.roster[j]] = [t.roster[j], t.roster[i]];
-      });
+      case 'up': case 'down': return doMove('move', { pid: id, dir: act });
       case 'closeCeleb': app.st.celebrated = (app.st.honors || []).length; app.celebSfx = false; save(); return render();
       case 'retryOnline': G.initOnline(); return render();
-      case 'release': if (app.confirmRelease !== id) { app.confirmRelease = id; return render(); } app.confirmRelease = null; return doAct(st => { const p = st.players[id]; const fee = G.releaseFee(p); const err = G.release(st, G.humanTeam(st), id); if (!err) app.overlay = null; return err || `${p.name} 선수를 방출했습니다. 위약금 −${fee}G`; });
-      case 'sign': return doAct(st => { const p = st.players[id]; return G.sign(st, G.humanTeam(st), id) || `${p.name} 선수를 영입했습니다. (−${G.signFee(p)}G)`; });
+      case 'release': if (app.confirmRelease !== id) { app.confirmRelease = id; return render(); } app.confirmRelease = null; return doMove('release', { pid: id }, () => { app.overlay = null; });
+      case 'sign': return doMove('sign', { pid: id });
       case 'replay': return startReplay(+b.dataset.i);
-      case 'facUp': return doAct(st => { const t = G.humanTeam(st); return G.upgradeFacility(t, id) || `${G.FACILITIES[id].label} ${G.facLv(t, id)}단계 완공`; });
-      case 'resign': return doAct(st => { const p = st.players[id]; return G.resign(st, G.humanTeam(st), id) || `${p.name} 선수와 2시즌 재계약했습니다. (−${G.resignFee(p)}G)`; });
-      case 'sponsor': return doAct(st => { const t = G.humanTeam(st); if (t.sponsor || !t.offers) return; t.sponsor = t.offers[+id]; return `${t.sponsor.name}(${t.sponsor.kind})와 스폰서 계약을 맺었습니다.`; });
-      case 'ready': return doAct(st => { const t = G.humanTeam(st); t.readyWeek = t.readyWeek === st.week ? -1 : st.week; });
-      case 'advance': return doAct(st => {
-        if (st.seasonOver) return '시즌 종료. 홈에서 다음 시즌을 여세요.';
-        const recs = G.playWeek(st); G.endWeek(st);
-        return `${recs.length}경기를 진행했습니다.`;
-      });
+      case 'facUp': return doMove('facUp', { k: id });
+      case 'resign': return doMove('resign', { pid: id });
+      case 'sponsor': return doMove('sponsor', { i: +id });
+      case 'ready': if (!app.online) return; return G.Online.send(app.online.id, 'ready', {}).catch(e => { app.flash = esc(e.message); render(); });
+      case 'advance': return hostStep();
+      case 'closeNow': if (app.armClose !== true) { app.armClose = true; return render(); } app.armClose = false; return G.Online.closeNow(app.online.id).then(() => { app.flash = '이번 주 준비를 마감했습니다. 이제 진행할 수 있습니다.'; render(); }, e => { app.flash = esc(e.message); render(); });
+      case 'dlHours': app.dlHours = +id; return render();
+      case 'teamColor': return doMove('color', { color: id });
+      case 'leaveLeague': if (app.armLeave !== true) { app.armLeave = true; return render(); } app.armLeave = false; return G.Online.leave(app.online.id).then(() => { if (app.unwatch) app.unwatch(); app.unwatch = null; app.online = null; G.myTeamId = G.onlineUid = null; app.screen = 'menu'; app.flash = '리그에서 나왔습니다. 구단은 코치진이 맡습니다.'; render(); }, e => { app.flash = esc(e.message); render(); });
+      case 'kick': if (app.armKick !== id) { app.armKick = id; return render(); } app.armKick = null; return G.Online.kick(app.online.id, id).then(() => { app.flash = '내보냈습니다. 다음 진행 때 그 구단은 코치진이 맡습니다.'; render(); }, e => { app.flash = esc(e.message); render(); });
+      case 'giveOwner': if (app.armGive !== id) { app.armGive = id; return render(); } app.armGive = null; return G.Online.setOwner(app.online.id, id).then(() => { app.flash = '방장을 넘겼습니다.'; render(); }, e => { app.flash = esc(e.message); render(); });
+      case 'takeOwner': return G.Online.setOwner(app.online.id, G.Online.uid()).then(() => { app.flash = '방장을 넘겨받았습니다. 이제 경기를 진행할 수 있습니다.'; render(); }, e => { app.flash = esc(e.message); render(); });
       case 'login': return G.Online.signIn().then(render, e => { app.flash = esc(e.message); render(); });
       case 'logout': return G.Online.signOut().then(render);
       case 'createLeague': {
@@ -1199,19 +1264,34 @@
     const box = document.querySelector('.start .panel'); if (!box) return;
     const p = document.createElement('p'); p.className = 'red'; p.textContent = e.message || String(e); box.appendChild(p);
   }
-  // 온라인 리그 열기: 문서를 구독해서 바뀔 때마다 화면 갱신
+  // 온라인 리그 열기: 리그 문서·이번 주 행동·내 준비 내용을 구독해서 바뀔 때마다 화면 갱신
   function openLeague(id) {
     if (app.unwatch) app.unwatch();
+    app.prep = null; app.prepLocal = null; app.seenActs = null; app.joinSent = false;
     app.unwatch = G.Online.watch(id, data => {
       const uid = G.Online.uid();
-      if (!data.members[uid]) { app.flash = '이 리그 멤버가 아닙니다. 초대 코드로 들어오세요.'; app.online = null; app.screen = 'online'; return render(); }
-      app.online = { id, owner: data.owner, names: data.names };
-      G.myTeamId = data.members[uid];
+      if (!data.members.includes(uid)) { app.flash = '이 리그 멤버가 아닙니다. 초대 코드로 들어오세요.'; if (app.unwatch) app.unwatch(); app.unwatch = null; app.online = null; G.myTeamId = G.onlineUid = null; app.screen = 'online'; return render(); }
+      app.online = { id, owner: data.owner, names: data.names, clock: data.clock, deadline: data.deadline, closed: data.closed, members: data.members };
+      G.onlineUid = uid;
+      const mine = data.st.teams.find(t => t.human && t.owner === uid);
+      G.myTeamId = mine ? mine.id : null;
+      if (!mine && !app.joinSent && !data.acts.some(a => a.by === uid && a.type === 'join')) { app.joinSent = true; G.Online.send(id, 'join', {}).catch(() => { }); }
+      // 내 행동이 다른 사람과 겹쳐 실패했으면 알려 준다(예: 같은 자유계약 선수를 먼저 데려감)
+      const mineActs = data.acts.filter(a => a.by === uid && !a.pending);
+      if (app.seenActs) for (const a of mineActs) if (!app.seenActs.has(a.id) && !a.ok && a.msg) app.flash = esc('실패: ' + a.msg);
+      app.seenActs = new Set(mineActs.map(a => a.id));
+      if (app.prepClock !== data.clock) { app.prepLocal = null; app.prepClock = data.clock; }
+      app.prep = data.prep;
       app.st = data.st;
       if (app.screen === 'online') { app.screen = 'main'; app.tab = 'home'; } // 처음 열 때만 리그 화면으로(도움말 등을 보는 중엔 끌고 가지 않음)
-      if (app.screen === 'main') render();
+      if (app.screen === 'main' && !editing()) render(); else app.dirty = true;
     }, e => { app.flash = esc(e.message); app.screen = 'online'; render(); });
+    // 마감 시각이 지나면 버튼 상태가 바뀌도록 1분마다 다시 그림
+    clearInterval(app.tick); app.tick = setInterval(() => { if (app.online && app.screen === 'main' && !editing()) render(); }, 60000);
   }
+  // 입력 중(드롭다운을 펼친 채 등)에는 다시 그리지 않는다. 포커스가 빠지면 밀린 화면을 그린다
+  const editing = () => { const a = document.activeElement; return a && ['SELECT', 'INPUT', 'TEXTAREA'].includes(a.tagName) && $app.contains(a); };
+  document.addEventListener('focusout', () => setTimeout(() => { if (app.dirty && !editing() && app.screen === 'main') { app.dirty = false; render(); } }, 0));
   $app.addEventListener('mouseover', e => {
     const h = e.target.closest('[data-hero]');
     if (app.screen === 'draft' && h && h.dataset.hero !== app.hover) { app.hover = h.dataset.hero; const tt = document.querySelector('.tooltip'); if (tt) tt.innerHTML = tooltipHtml(); }
@@ -1220,14 +1300,14 @@
     const el = e.target, t = app.st && human();
     if (el.dataset.train) {
       const pid = el.dataset.train, v = el.value;
-      doAct(st => { const tt = G.humanTeam(st); tt.train[pid] = { ...(tt.train[pid] || {}), focus: v }; if (v === 'hero' && !tt.train[pid].hero) tt.train[pid].hero = G.topHeroes(st.players[pid], 1)[0]?.[0]; });
+      doMove('train', { pid, focus: v });
     }
-    else if (el.dataset.trainhero) { const pid = el.dataset.trainhero, v = el.value; doAct(st => { const tt = G.humanTeam(st); tt.train[pid] = { ...(tt.train[pid] || { focus: 'hero' }), hero: v }; }); }
+    else if (el.dataset.trainhero) { const pid = el.dataset.trainhero, v = el.value; doMove('train', { pid, focus: (t.train[pid] || {}).focus || 'hero', hero: v }); }
     else if (el.dataset.pref) {
-      const k = el.dataset.pref, i = +el.dataset.i, v = el.value || null;
-      doAct(st => { const tt = G.humanTeam(st); tt.prefs = tt.prefs || { bans: [], picks: [] }; tt.prefs[k] = tt.prefs[k] || []; tt.prefs[k][i] = v; });
+      const k = el.dataset.pref, i = +el.dataset.i, v = el.value || '';
+      const pr = myPrep(); pr[k] = (pr[k] || []).slice(); while (pr[k].length < i) pr[k].push(''); pr[k][i] = v; savePrep(pr);
     }
-    else if (el.name === 'teamTactic') { const v = el.value; doAct(st => { G.humanTeam(st).tactic = v; }); }
+    else if (el.name === 'teamTactic') { const pr = myPrep(); pr.tactic = el.value; savePrep(pr); }
     else if (el.dataset.assign !== undefined) { app.draft.assign[+el.dataset.assign] = el.value; render(); }
     else if (el.name === 'tactic') { app.draft.tactic = el.value; }
   });
