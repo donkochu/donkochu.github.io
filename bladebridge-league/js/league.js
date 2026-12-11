@@ -42,7 +42,8 @@
   }
   G.salaryOf = p => {
     const tr = p.traits || [];
-    const base = Math.max(30, (G.overall(p) - 30) * 3.2 + (p.potential - G.overall(p)) * 0.8) * (tr.includes('loyal') ? 0.8 : 1) * (tr.includes('pricey') ? 1.25 : 1);
+    // 종합이 높을수록 가파르게 오른다(종합 50 ≈ 55, 60 ≈ 95, 70 ≈ 150, 80 ≈ 215, 90 ≈ 295)
+    const o = G.overall(p), base = (30 + 0.5 * Math.pow(Math.max(0, o - 40), 1.6) + Math.max(0, p.potential - o) * 0.6) * (tr.includes('loyal') ? 0.8 : 1) * (tr.includes('pricey') ? 1.25 : 1);
     return Math.round(base / 5) * 5;
   };
   G.signFee = p => p.salary * 4;
@@ -233,7 +234,7 @@
       ta.kd += res.teams[0].kills - res.teams[1].kills; tb.kd += res.teams[1].kills - res.teams[0].kills;
       ta.towers += res.teams[0].towers; tb.towers += res.teams[1].towers;
     }
-    win.budget += 300 + (G.sponsorOf(win).win || 0); lose.budget += 100;
+    win.budget += G.MATCH_PAY[0] + (G.sponsorOf(win).win || 0); lose.budget += G.MATCH_PAY[1];
     // MVP: 승리팀에서 (K*3 + A*1.5 - D*1.5 + 딜/1000)
     let mvp = null, ms = -1e9;
     for (const h of res.heroes) {
@@ -291,9 +292,9 @@
       // 재정
       const pay = t.roster.reduce((a, id) => a + st.players[id].salary, 0);
       if (!t.sponsor && t.offers) t.sponsor = t.offers[0]; // 고르지 않으면 안정형
-      t.budget += G.sponsorOf(t).weekly - pay - Object.keys(G.FACILITIES).reduce((a, k) => a + G.facLv(t, k) * G.FAC_UPKEEP, 0);
+      t.budget += G.sponsorOf(t).weekly + (t.human ? 0 : G.AI_SUBSIDY) - pay - Object.keys(G.FACILITIES).reduce((a, k) => a + G.facLv(t, k) * G.FAC_UPKEEP, 0);
       // AI 시설 투자: 공사비의 2배 이상 여유가 있으면 가장 낮은 시설부터
-      if (!t.human) { const k = Object.keys(G.FACILITIES).sort((a, b) => G.facLv(t, a) - G.facLv(t, b))[0], lv = G.facLv(t, k); if (lv < G.FAC_COST.length && t.budget > G.FAC_COST[lv] * 2 + 1500 && G.sponsorOf(t).weekly - G.weeklyCost(st, t) - G.FAC_UPKEEP > -300) G.upgradeFacility(t, k); }
+      if (!t.human) { const k = Object.keys(G.FACILITIES).sort((a, b) => G.facLv(t, a) - G.facLv(t, b))[0], lv = G.facLv(t, k); if (lv < G.FAC_COST.length && t.budget > G.FAC_COST[lv] * 2 + 1500 && aiCap(t) - G.FAC_UPKEEP - payOf(st, t) > 0) G.upgradeFacility(t, k); }
       // AI 훈련 계획
       if (!t.human) for (const id of t.roster) {
         const p = st.players[id];
@@ -303,14 +304,14 @@
         const p = st.players[id], plan = G.planOf(t, id, p);
         const before = G.overall(p);
         const ageF = p.age <= 20 ? 1.3 : p.age <= 23 ? 1.0 : p.age <= 26 ? 0.7 : 0.4;
-        const room = clamp((p.potential - G.overall(p)) / 25, 0.1, 1.2);
+        const room = G.overall(p) >= p.potential ? 0 : clamp((p.potential - G.overall(p)) / 25, 0.1, 1.2); // 잠재력에 닿으면 더 크지 않음
         const tr = p.traits || [];
         const mentored = p.age <= 22 && t.roster.some(o => o !== id && (st.players[o].traits || []).includes('mentor'));
         const gain = (1 + G.facLv(t, 'train') * 0.12) * (mentored ? 1.15 : 1) * 1.6 * ageF * room * (0.6 + rng() * 0.8) * (0.7 + p.condition / 300) * (tr.includes('grower') ? 1.4 : 1) * (tr.includes('lazy') ? 0.65 : 1);
         const dorm = G.facLv(t, 'dorm'), lab = 1 + G.facLv(t, 'lab') * 0.3;
         if (plan.focus === 'rest') p.condition = clamp(p.condition + 18 + dorm * 4, 0, 100);
         else {
-          p.condition = clamp(p.condition + 5 + dorm, 0, 100);
+          p.condition = clamp(p.condition + 2 + dorm, 0, 100);
           if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) { const m0 = G.mastery(p, hid); p.mastery[hid] = Math.min(99, m0 + (3 + rng() * 4) * lab * Math.max(0.03, (100 - m0) / 60)); } }
           else p[plan.focus] = Math.min(99, +(p[plan.focus] + gain).toFixed(1));
         }
@@ -320,7 +321,7 @@
       // AI 영입: 로스터가 적으면 보강, 이적 기간에는 주전보다 확실히 나은 자유계약 선수로 교체
       if (!t.human && G.marketOpen(st)) {
         const ps = t.roster.map(id => st.players[id]).sort((a, b) => G.overall(a) - G.overall(b)), worst = ps[0];
-        const fa = G.freeAgents(st).filter(p => G.signFee(p) <= t.budget * 0.6).sort((a, b) => G.overall(b) - G.overall(a))[0];
+        const room = aiCap(t) - payOf(st, t) + (t.roster.length >= ROSTER_MAX ? worst.salary : 0), fa = G.freeAgents(st).filter(p => G.signFee(p) <= t.budget * 0.6 && (G.salaryOf(p) <= room || t.roster.length < ROSTER_MIN)).sort((a, b) => G.overall(b) - G.overall(a))[0];
         if (fa && (t.roster.length < 6 || G.overall(fa) >= G.overall(worst) + 5)) {
           if (t.roster.length >= ROSTER_MAX) G.release(st, t, worst.id);
           if (!G.sign(st, t, fa.id)) st.news.push({ week: st.week, text: `${t.name}, 자유계약 ${fa.name}(종합 ${G.overall(fa)}) 영입` });
@@ -461,19 +462,6 @@
     }
   }
 
-  // AI 시장: 개막 주에 사람이 움직이기 전, AI 구단이 먼저 주전보다 확실히 나은 자유계약 선수를 데려간다
-  G.aiMarket = function (st) {
-    for (const t of st.teams) {
-      if (t.human) continue;
-      for (let n = 0; n < 2; n++) {
-        const ps = t.roster.map(id => st.players[id]).sort((a, b) => G.overall(a) - G.overall(b)), worst = ps[0];
-        const fa = G.freeAgents(st).filter(p => G.signFee(p) <= t.budget * 0.6).sort((a, b) => G.overall(b) - G.overall(a))[0];
-        if (!fa || !(t.roster.length < 6 || G.overall(fa) >= G.overall(worst) + 5)) break;
-        if (t.roster.length >= ROSTER_MAX) G.release(st, t, worst.id);
-        if (!G.sign(st, t, fa.id)) st.news.push({ week: st.week, text: `${t.name}, 자유계약 ${fa.name}(종합 ${G.overall(fa)}) 영입` });
-      }
-    }
-  };
 
   // 이적 기간: 스플릿 개막 주(봄·여름)와 비시즌. 실제 리그처럼 스플릿 사이와 비시즌에만 선수가 움직인다 (방출은 언제나 가능)
   G.marketOpen = st => st.seasonOver || (G.isSplit(st) && st.week === 0 && !st.splitOver);
@@ -484,8 +472,9 @@
     if (!p || p.teamId) return '이미 소속팀이 있는 선수입니다.';
     if (team.roster.length >= ROSTER_MAX) return `로스터는 최대 ${ROSTER_MAX}명입니다.`;
     const fee = G.signFee(p);
-    if (team.budget < fee) return '예산이 부족합니다.';
-    team.budget -= fee; p.teamId = team.id; team.roster.push(pid); p.contract = 2;
+    if (team.budget < fee && team.roster.length >= ROSTER_MIN) return '예산이 부족합니다.';
+    if (team.budget < fee && fee > 600) return '예산이 부족합니다. 선수가 모자랄 때는 영입료 600G 이하 선수를 빚으로 데려올 수 있습니다.';
+    team.budget -= fee; p.teamId = team.id; team.roster.push(pid); p.contract = 2; p.salary = G.salaryOf(p);
     return null;
   };
   // 다른 구단 선수 이적: 이적료는 판매 구단으로. 계약이 많이 남을수록, 어릴수록 비쌈
@@ -511,19 +500,19 @@
     const seller = G.team(st, p.teamId);
     buyer.budget -= fee; seller.budget += fee;
     seller.roster = seller.roster.filter(id => id !== pid); if (seller.train) delete seller.train[pid];
-    p.teamId = buyer.id; buyer.roster.push(pid); p.contract = 2;
+    p.teamId = buyer.id; buyer.roster.push(pid); p.contract = 2; p.salary = G.salaryOf(p);
     st.news.push({ week: st.week, text: `${buyer.name}, ${seller.name}에서 ${p.name} 영입 (이적료 ${fee.toLocaleString()}G)` });
     return null;
   };
   // 재계약: 계약금(주급 3주치)을 내고 2시즌 연장. 시즌 종료 후 다음 시즌 시작 전까지 가능
-  G.resignFee = p => p.salary * 3;
+  G.resignFee = p => G.salaryOf(p) * 3;
   G.resign = function (st, team, pid) {
     const p = st.players[pid];
     if (!p || p.teamId !== team.id) return '우리 선수가 아닙니다.';
     if ((p.contract ?? 2) > 1) return '아직 계약이 남아 있습니다.';
     const fee = G.resignFee(p);
     if (team.budget < fee) return '예산이 부족합니다.';
-    team.budget -= fee; p.contract = (p.contract ?? 1) + 2;
+    team.budget -= fee; p.contract = (p.contract ?? 1) + 2; p.salary = G.salaryOf(p); // 새 계약은 지금 실력 기준 주급
     return null;
   };
 
@@ -550,17 +539,20 @@
     const pick = () => BRANDS[Math.floor(rng() * BRANDS.length)];
     const a = pick(); let b = pick(); while (b === a) b = pick(); let c = pick(); while (c === a || c === b) c = pick();
     return [
-      { name: a, kind: '안정형', weekly: 440 + ri(rng, 0, 4) * 10, win: 0, champ: 0 },
-      { name: b, kind: '성과형', weekly: 240 + ri(rng, 0, 4) * 10, win: 300 + ri(rng, 0, 4) * 10, champ: 0 },
-      { name: c, kind: '우승 도전형', weekly: 320, win: 80, champ: 3000 + ri(rng, 0, 4) * 250 },
+      { name: a, kind: '안정형', weekly: 380 + ri(rng, 0, 4) * 10, win: 0, champ: 0 },
+      { name: b, kind: '성과형', weekly: 200 + ri(rng, 0, 4) * 10, win: 260 + ri(rng, 0, 4) * 10, champ: 0 },
+      { name: c, kind: '우승 도전형', weekly: 280, win: 60, champ: 3000 + ri(rng, 0, 4) * 250 },
     ];
   };
-  G.sponsorOf = t => t.sponsor || (t.offers && t.offers[0]) || { name: '기본 후원', weekly: 440, win: 0, champ: 0 };
+  G.sponsorOf = t => t.sponsor || (t.offers && t.offers[0]) || { name: '기본 후원', weekly: 380, win: 0, champ: 0 };
+  const avgOvr = (st, t) => { const ps = t.roster.map(id => st.players[id]).sort((a, b) => G.overall(b) - G.overall(a)).slice(0, 5); return ps.reduce((a, p) => a + G.overall(p), 0) / Math.max(1, ps.length); };
   function dealSponsors(st) {
     for (const t of st.teams) {
       const rng = G.weekRng(st, 'sponsor' + t.id);
       t.offers = G.sponsorOffers(rng);
-      t.sponsor = t.human ? null : t.offers[Math.floor(rng() * 3)];
+      // AI: 약한 팀은 안정형, 강한 팀은 성과형·우승 도전형을 주로 고른다
+      if (t.human) t.sponsor = null;
+      else { const rank = [...st.teams].sort((a, b) => avgOvr(st, b) - avgOvr(st, a)).indexOf(t), r = rng(); t.sponsor = t.offers[rank >= 3 ? (r < 0.8 ? 0 : 1) : rank === 0 ? (r < 0.5 ? 2 : 1) : (r < 0.4 ? 0 : r < 0.8 ? 1 : 2)]; }
     }
   }
   G.dealSponsors = dealSponsors;
@@ -598,25 +590,45 @@
       .filter(c => c.o.picks >= minPicks && Math.abs(c.wr - 0.5) >= 0.05)
       .sort((a, b) => Math.abs(b.wr - 0.5) * Math.sqrt(b.o.picks) - Math.abs(a.wr - 0.5) * Math.sqrt(a.o.picks)).slice(0, maxChanges);
     for (const { h, wr, o } of cand) {
-      const d = wr >= 0.6 ? -0.06 : wr >= 0.55 ? -0.03 : wr <= 0.4 ? 0.06 : 0.03;
-      const cur = st.patch[h.id] || 1;
-      st.patch[h.id] = Math.round(Math.max(0.8, Math.min(1.2, cur + d)) * 100) / 100;
-      notes.push(`${h.name} ${d > 0 ? '상향' : '하향'} (승률 ${Math.round(wr * 100)}%, 성능 ×${st.patch[h.id]})`);
-      (notes.items = notes.items || []).push({ id: h.id, up: d > 0, wr: Math.round(wr * 100), v: st.patch[h.id], d: Math.round(d * 100), n: o.picks });
+      // 조정 폭은 승률이 벗어난 만큼(최소 3%, 최대 12%). 성능 배율은 0.6~1.4 안에서. 실제로 바뀐 만큼만 패치 노트에 적는다
+      const want = Math.max(-0.12, Math.min(0.12, (0.5 - wr) * 0.6)), step = Math.sign(want) * Math.max(0.03, Math.abs(want));
+      const cur = st.patch[h.id] || 1, next = Math.round(Math.max(0.6, Math.min(1.4, cur + step)) * 100) / 100, d = Math.round((next - cur) * 100) / 100;
+      if (!d) continue;
+      st.patch[h.id] = next;
+      notes.push(`${h.name} ${d > 0 ? '상향' : '하향'} (승률 ${Math.round(wr * 100)}%, 성능 ×${next})`);
+      (notes.items = notes.items || []).push({ id: h.id, up: d > 0, wr: Math.round(wr * 100), v: next, d: Math.round(d * 100), n: o.picks });
     }
     return notes;
   };
 
   // 비시즌: 계약 만료로 떠나는 선수, 은퇴, 빈자리 긴급 영입
+  // AI 구단 주급 상한: 스폰서 주급 + 평균 경기 수당 정도. 넘으면 비싼 선수를 못 잡는다
+  const payOf = (st, t) => t.roster.reduce((a, id) => a + st.players[id].salary, 0);
+  G.MATCH_PAY = [240, 80];
+  G.AI_SUBSIDY = 260; // AI 구단은 모기업 지원금을 매주 받는다(사람 구단은 스폰서·상금으로만 운영)
+  // 예상 주간 수입(스폰서 + 승리 보너스 절반 + 평균 수당 + 저축 일부) − 시설 유지비
+  const aiCap = t => { const sp = G.sponsorOf(t); return sp.weekly + G.AI_SUBSIDY + (sp.win || 0) * 0.5 + 160 + Math.max(0, t.budget - 2000) / 40 - Object.keys(G.FACILITIES).reduce((a, k) => a + G.facLv(t, k) * G.FAC_UPKEEP, 0); }; // 모아 둔 돈은 한 해쯤에 걸쳐 주급으로 쓴다
   function offseason(st) {
     const rng = G.weekRng(st, 'offseason'), news = [];
+    // 0) 적자 정리: AI는 모기업이 빚을 떠안는 대신 가장 비싼 선수를 판다. 사람 구단은 빚이 남으면 최고 연봉 선수가 떠난다
+    for (const t of st.teams) if (t.budget < 0) {
+      const ex = [...t.roster].sort((a, b) => st.players[b].salary - st.players[a].salary)[0];
+      if (ex && t.roster.length > (t.human ? 1 : ROSTER_MIN)) { t.roster = t.roster.filter(id => id !== ex); st.players[ex].teamId = null; st.players[ex].contract = 0; delete t.train[ex]; news.push(t.human ? `${t.name}, 빚(${(-t.budget).toLocaleString()}G)이 남아 연봉이 밀리자 ${st.players[ex].name} 선수가 팀을 떠났습니다` : `${t.name}, 재정난으로 ${st.players[ex].name} 방출`); }
+      if (!t.human) { news.push(`${t.name}, 모기업 긴급 지원으로 빚 ${(-t.budget).toLocaleString()}G 정리`); t.budget = 800; }
+    }
+    // 1) 계약 만료: AI는 주전(종합 상위 5명)은 주급 상한 안에서 반드시 붙잡고, 나머지는 쓸 만하면 대체로 붙잡는다
     for (const t of st.teams) {
+      const top5 = [...t.roster].sort((a, b) => G.overall(st.players[b]) - G.overall(st.players[a])).slice(0, 5);
       const avg = t.roster.reduce((a, id) => a + G.overall(st.players[id]), 0) / Math.max(1, t.roster.length);
       for (const id of [...t.roster]) {
         const p = st.players[id];
         p.contract = (p.contract ?? 2) - 1;
         if (p.contract > 0) continue;
-        if (!t.human && (G.overall(p) >= avg - 2 || p.age < 23) && rng() < 0.85) { p.contract = 2; continue; }
+        if (!t.human) {
+          const ns = G.salaryOf(p), over = payOf(st, t) - p.salary + ns - aiCap(t), fits = over <= 0 || (top5.slice(0, 2).includes(id) && over <= aiCap(t) * 0.15);
+          const keep = top5.includes(id) ? fits : (G.overall(p) >= avg - 2 || p.age < 23) && fits && rng() < 0.7;
+          if (keep) { p.contract = 2; p.salary = ns; continue; }
+        }
         t.roster = t.roster.filter(x => x !== id); p.teamId = null; delete t.train[id]; p.contract = 0;
         news.push(`${t.name}의 ${p.name}, 계약 만료로 자유계약 시장행`);
       }
@@ -630,9 +642,11 @@
       p.retired = true; p.retiredSeason = st.season; p.teamId = null;
       if (t && (t.human || G.overall(p) >= 58)) news.push(`${p.name}(${p.age}세${t ? ', ' + t.name : ''}) 은퇴`);
     }
-    // 다른 지역 팀: 은퇴로 빈 역할을 그 지역 신인으로 채운다(6명 유지)
+    // 2) 다른 지역 팀: 은퇴로 빈 역할을 신인으로 채우고, 수준을 우리 리그 상위권에 맞춘다(지역 1번 시드는 상위 3팀 평균 +2, 2번 시드는 -2)
     if (st.world && st.world.teams) {
       const aiOff = (G.DIFFICULTY[st.difficulty] || G.DIFFICULTY.normal).ai, usedN = new Set(Object.values(st.players).map(p => p.name));
+      const avg5 = t => { const ps = t.roster.map(id => st.players[id]).sort((a, b) => G.overall(b) - G.overall(a)).slice(0, 5); return ps.reduce((a, p) => a + (p.mech + p.sense + p.team) / 3, 0) / Math.max(1, ps.length); };
+      const dom = st.teams.map(avg5).sort((a, b) => b - a), domTop = (dom[0] + dom[1] + dom[2]) / 3;
       st.world.teams.forEach((t, i) => {
         t.roster = t.roster.filter(id => st.players[id] && !st.players[id].retired);
         for (const r of ['TANK', 'FIGHTER', 'ASSASSIN', 'MARKSMAN', 'MAGE', 'SUPPORT']) {
@@ -640,17 +654,22 @@
           const p = makePlayer(rng, usedN, 52 + aiOff + ri(rng, 0, 8) - (i % 2) * 3, r);
           p.teamId = t.id; p.foreign = true; p.age = ri(rng, 18, 21); p.potential = Math.max(p.potential, Math.min(99, G.overall(p) + 10)); st.players[p.id] = p; t.roster.push(p.id);
         }
+        const target = domTop + aiOff * 0.4 + ((i === 0 || i === 2 || i === 4) ? 2 : -2) + (rng() * 4 - 2), d = Math.max(-6, Math.min(8, target - avg5(t)));
+        for (const id of t.roster) { const p = st.players[id]; for (const k of ['mech', 'sense', 'team']) p[k] = Math.max(20, Math.min(95, +(p[k] + d).toFixed(1))); for (const h in p.mastery) p.mastery[h] = Math.max(20, Math.min(95, p.mastery[h] + d * 0.6)); }
       });
     }
-    for (const t of st.teams) {
-      while (t.roster.length < ROSTER_MIN) {
-        const fa = G.freeAgents(st).sort((a, b) => G.overall(b) - G.overall(a));
-        const p = fa.find(x => G.signFee(x) <= t.budget) || fa.sort((a, b) => a.salary - b.salary)[0];
+    // 3) 빈자리 충원(AI만, 약한 팀부터 6명까지). 사람 구단은 개막 주 이적 기간에 직접 고른다
+    const order = (st.regTable ? [...st.regTable].reverse() : st.teams.map(t => t.id)).map(id => G.team(st, id)).filter(t => t && !t.human);
+    for (const t of order) {
+      while (t.roster.length < ROSTER_MIN + 1) {
+        const fa = G.freeAgents(st).sort((a, b) => G.overall(b) - G.overall(a)), room = aiCap(t) - payOf(st, t);
+        const p = fa.find(x => G.signFee(x) <= t.budget && G.salaryOf(x) <= room) || fa.sort((a, b) => G.salaryOf(a) - G.salaryOf(b))[0]; // 상한을 넘으면 가장 싼 선수로라도 6명을 맞춘다(이적 시장이 돌게)
         if (!p) break;
         t.budget -= Math.min(t.budget, G.signFee(p)); p.teamId = t.id; t.roster.push(p.id); p.contract = 2;
-        news.push(`${t.name}, 빈자리에 ${p.name} 긴급 영입`);
+        if (t.roster.length <= ROSTER_MIN) news.push(`${t.name}, 빈자리에 ${p.name} 영입`);
       }
     }
+    for (const t of st.teams) if (t.human && t.roster.length < ROSTER_MIN) news.push(`${t.name}: 선수가 ${t.roster.length}명입니다. 개막 주 이적 기간에 ${ROSTER_MIN}명 이상으로 채워야 경기에 나설 수 있습니다`);
     st.offseasonNews = news;
   }
   G.newSeason = function (st) {
@@ -668,12 +687,7 @@
       if (p.age >= 27) for (const k of ['mech', 'sense', 'team']) p[k] = Math.max(20, +(p[k] - ((p.traits || []).includes('veteran') ? 0.75 : 1.5)).toFixed(1));
       // 비시즌 감각 저하: 아주 높은 숙련은 조금 깎인다(몇 년 지나면 전원 99가 되는 것을 막음)
       for (const h in p.mastery) if (p.mastery[h] > 60) p.mastery[h] = +(p.mastery[h] - (p.mastery[h] - 60) * 0.15).toFixed(1);
-      p.salary = G.salaryOf(p);
-    }
-    // 적자 AI 구단: 모기업이 빚을 떠안는 대신 가장 비싼 선수를 판다
-    for (const t of st.teams) if (!t.human && t.budget < 0) {
-      if (t.roster.length > ROSTER_MIN) { const ex = [...t.roster].sort((a, b) => st.players[b].salary - st.players[a].salary)[0]; t.roster = t.roster.filter(id => id !== ex); st.players[ex].teamId = null; delete t.train[ex]; st.news.push({ week: 0, off: true, text: `${t.name}, 재정난으로 ${st.players[ex].name} 방출` }); }
-      st.news.push({ week: 0, off: true, text: `${t.name}, 모기업 긴급 지원으로 빚 ${(-t.budget).toLocaleString()}G 정리` }); t.budget = 500;
+      if (!p.teamId) p.salary = G.salaryOf(p); // 계약 중인 선수의 주급은 계약 때 정한 대로
     }
     const rng = G.weekRng(st, 'rookies'); const used = new Set(Object.values(st.players).map(p => p.name));
     for (let i = 0; i < 8; i++) { const p = makePlayer(rng, used, ri(rng, 36, 58)); p.age = ri(rng, 17, 19); p.potential = Math.min(99, p.potential + 10); st.players[p.id] = p; }
@@ -687,7 +701,16 @@
 
   // 이번 주 경기 전부 진행 (skipTeamId 구단의 경기는 제외: 혼자 모드에서 직접 밴픽한 경기)
   // 한 경기(정규) 또는 3판 2선승(플레이오프)을 AI끼리 치른다. 마지막 세트 기록을 돌려준다(r.series = [a 승, b 승])
+  // 선수가 5명 미만인 구단은 경기 전에 가장 싼 자유계약 선수를 빚으로라도 채운다(경기가 멈추지 않게)
+  function ensureFive(st, t) {
+    while (t.roster.length < ROSTER_MIN) {
+      const p = G.freeAgents(st).sort((a, b) => a.salary - b.salary)[0]; if (!p) break;
+      t.budget -= G.signFee(p); p.teamId = t.id; t.roster.push(p.id); p.contract = 1;
+      st.news.push({ week: st.week, text: `${t.name}, 선수가 모자라 ${p.name} 긴급 계약` });
+    }
+  }
   G.playFixture = function (st, ta, tb) {
+    ensureFive(st, ta); ensureFive(st, tb);
     const po = G.isPlayoffWeek(st), need = Math.ceil(G.seriesBest(st) / 2), wins = [0, 0];
     let rec = null, set = 0;
     while (wins[0] < need && wins[1] < need) {

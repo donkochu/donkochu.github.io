@@ -204,7 +204,7 @@
     let inner = '';
     if (S === 'title') {
       inner = `<div class="title-card"><div class="logo big">칼날다리 리그</div><div class="press">아무 키나 누르세요</div></div>
-        <div class="foot"><span>v0.16</span><span>© 칼날다리 리그 팀</span></div>`;
+        <div class="foot"><span>v0.17</span><span>© 칼날다리 리그 팀</span></div>`;
     } else if (S === 'menu') {
       const last = latestSlot(), lx = last && { i: last, st: loadSlot(last) };
       const n = slotsInfo().filter(x => x.st).length;
@@ -218,7 +218,7 @@
           <button class="mm-i sm" data-act="goScreen" data-id="settings">설정</button>
           <button class="mm-i sm" data-act="goScreen" data-id="help">도움말</button>
           <button class="mm-i sm" data-act="goScreen" data-id="credits">만든 사람들</button>
-        </nav></div><div class="foot"><span>v0.16</span><span>© 칼날다리 리그 팀</span></div>`;
+        </nav></div><div class="foot"><span>v0.17</span><span>© 칼날다리 리그 팀</span></div>`;
     } else if (S === 'newgame') {
       const ng = app.ng = app.ng || { name: '', mark: '', color: PALETTE[0], shape: 'shield', diff: 'normal', slot: (slotsInfo().find(x => !x.st) || { i: 1 }).i, ok: false };
       const occupied = !!loadSlot(ng.slot);
@@ -252,7 +252,7 @@
         ['경기', '외길 다리 위에서 5대5로 싸우고, 상대 코어를 먼저 부수면 이깁니다. 바깥 포탑부터 차례로 부숴야 합니다. 경기 중에는 감독 지시(균형·돌격·포킹·운영)만 바꿀 수 있습니다.'],
         ['선수와 훈련', '피지컬·판단력·팀워크·영웅 숙련이 성능을 정합니다. 어린 선수일수록 잘 크고, 27세부터 조금씩 떨어집니다. 컨디션이 낮으면 휴식시키세요. 특성은 로스터 탭 아래 사전에서 볼 수 있습니다.'],
         ['영입과 이적', '이적시장 탭에서 자유계약 선수는 이적료(주급 4주치)만 내면 데려옵니다. 다른 구단 선수도 살 수 있지만 더 비싸고, 이적료는 그 구단이 가져갑니다. 간판 선수, 잔류 고집 특성 선수, 5명뿐인 팀의 선수는 팔지 않습니다. 선수 이름을 누르면 상세 정보가 열립니다.'],
-        ['돈', '시즌마다 스폰서 제안 세 개 중 하나를 고릅니다. 안정형은 매주 많이, 성과형은 이길 때마다, 우승 도전형은 여름 시즌이나 천하제일전에서 우승하면 크게 줍니다(봄 우승은 해당 없음). 경기 수당은 승리 300G, 패배 100G입니다. 상금은 봄·여름 우승 1,500G, 준우승 600G, 정규 1위 600G, 천하제일전 우승 3,000G, 준우승 1,200G입니다. 주급과 시설 유지비는 매주 나갑니다. 계약이 남은 선수를 방출하면 위약금을 냅니다.']];
+        ['돈', '시즌마다 스폰서 제안 세 개 중 하나를 고릅니다. 안정형은 매주 많이, 성과형은 이길 때마다, 우승 도전형은 여름 시즌이나 천하제일전에서 우승하면 크게 줍니다(봄 우승은 해당 없음). 경기 수당은 세트마다 승리 240G, 패배 80G입니다. 선수 주급은 계약(영입·재계약) 때 그 시점 실력으로 정해지고 종합이 높을수록 가파르게 비쌉니다. 빚을 진 채 시즌을 마치면 연봉이 가장 높은 선수가 떠납니다. 상금은 봄·여름 우승 1,500G, 준우승 600G, 정규 1위 600G, 천하제일전 우승 3,000G, 준우승 1,200G입니다. 주급과 시설 유지비는 매주 나갑니다. 계약이 남은 선수를 방출하면 위약금을 냅니다.']];
       inner = `<div class="panel help-pg"><h2>도움말</h2>${H.map(([h, t]) => `<h3>${h}</h3><p>${t}</p>`).join('')}<div class="row" style="margin-top:12px">${back}</div></div>`;
     } else if (S === 'credits') {
       inner = `<div class="panel credits"><div class="logo">칼날다리 리그</div>
@@ -387,7 +387,7 @@
     const t = human(), ps = t.roster.map(id => app.st.players[id]).filter(p => (p.contract ?? 2) <= 1);
     if (!ps.length) return '<h3>계약</h3><p class="dim">이번 비시즌에 계약이 끝나는 선수가 없습니다.</p>';
     return `<h3>계약 만료 예정</h3><p class="dim">재계약 안 하면 다음 시즌 FA · 29세부터 은퇴 가능</p>
-      <div class="expiring">${ps.map(p => `<div class="exp-row">${avatar(p)}<b>${esc(p.name)}</b>${roleBadge(p.role)}<span class="dim">${p.age}세</span>${ovr(G.overall(p))}<span class="gold">주급 ${p.salary}</span><span class="spacer"></span><button class="primary" data-act="resign" data-id="${p.id}">재계약 2시즌 (${G.resignFee(p)}G)</button></div>`).join('')}</div>`;
+      <div class="expiring">${ps.map(p => `<div class="exp-row">${avatar(p)}<b>${esc(p.name)}</b>${roleBadge(p.role)}<span class="dim">${p.age}세</span>${ovr(G.overall(p))}<span class="gold">주급 ${p.salary}</span><span class="spacer"></span><button class="primary" data-act="resign" data-id="${p.id}">재계약 2시즌 (${G.resignFee(p)}G · 새 주급 ${G.salaryOf(p)})</button></div>`).join('')}</div>`;
   }
   // 주간 결산: 경기 전후 스냅샷 비교 (돈, 성장, 컨디션, 순위)
   function snapWeek() {
@@ -668,7 +668,7 @@
           <div class="lu-m"><i style="width:${p.condition}%;background:var(--green)"></i></div><span class="dim" style="font-size:11px">컨디션 ${Math.round(p.condition)}</span></div>`; }).join('')}</div>
       <p class="dim" style="margin-top:12px">위 5명 주전 · 주급 합계 <b class="gold">${pay}G</b> / 주 · 재계약·방출은 선수 이름을 눌러서</p>
       <div style="overflow:auto"><table>${playerHead('<th></th>', true)}${ps.map((p, i) => playerRow(p, i, { order: true })).join('')}</table></div>
-      <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>판단력</b> 빠질 타이밍, 스킬 대상, 여러 명 맞히기. <b>팀워크</b> 같은 적 같이 치기. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 고른 스폰서 금액, 경기 수당 승리 300G·패배 100G. 방출하면 위약금.</p></details>
+      <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>판단력</b> 빠질 타이밍, 스킬 대상, 여러 명 맞히기. <b>팀워크</b> 연계 피해: 아군과 같은 적을 함께 칠 때 피해가 늘어남(50 미만이면 오히려 줄어듦), 집중 공격을 더 잘 맞춤. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 고른 스폰서 금액, 경기 수당 승리 300G·패배 100G. 방출하면 위약금.</p></details>
       ${traitDict()}
     </div>`;
   }
@@ -698,7 +698,7 @@
       <div class="panel"><h2>재정 <span class="dim" style="font-size:12px">한 주 기준</span></h2><table class="fin">
         <tr><td>스폰서 ${esc(sp.name)}${sp.kind ? ` <span class="dim">(${sp.kind})</span>` : ''}</td><td class="green">+${sp.weekly}</td></tr>
         ${sp.win ? `<tr><td>스폰서 승리 보너스 <span class="dim">(이길 때마다)</span></td><td class="green">+${sp.win}</td></tr>` : ''}${sp.champ ? `<tr><td>스폰서 우승 보너스 <span class="dim">(여름 시즌·천하제일전 우승 때)</span></td><td class="green">+${sp.champ.toLocaleString()}</td></tr>` : ''}
-        <tr><td>경기 수당 <span class="dim">(승 300 / 패 100)</span></td><td class="green">+100~300</td></tr>
+        <tr><td>경기 수당 <span class="dim">(세트마다 승 240 / 패 80)</span></td><td class="green">+80~240</td></tr>
         <tr><td>주급 <span class="dim">(${t.roster.length}명)</span></td><td class="red">−${pay}</td></tr>
         ${up ? `<tr><td>시설 유지비</td><td class="red">−${up}</td></tr>` : ''}
         <tr class="sum"><td><b>고정 수입 − 고정 지출</b> <span class="dim">(경기 수당·보너스 제외)</span></td><td class="${net >= 0 ? 'green' : 'red'}"><b>${net >= 0 ? '+' : '−'}${Math.abs(net)}</b></td></tr></table></div>`;
@@ -719,11 +719,11 @@
           <div class="dim" style="font-size:11px">성장 여지 ${room >= 15 ? '<b class="green">큼</b>' : room >= 6 ? '<b>보통</b>' : '<b class="red">거의 없음</b>'}</div></div>
         <div class="tr-opts">${Object.entries(G.TRAIN_OPTIONS).map(([k, v]) => `<button class="${plan.focus === k ? 'on' : ''}" data-act="trainSet" data-id="${id}" data-k="${k}">${v}</button>`).join('')}
           ${plan.focus === 'hero' ? `<div class="tr-heroes">${top.map(([hid, m]) => `<button class="${plan.hero === hid ? 'on' : ''}" data-act="trainHero" data-id="${id}" data-k="${hid}" title="${G.HERO_BY_ID[hid].name}">${glyph(G.HERO_BY_ID[hid], 26)}<span>${Math.round(m)}</span></button>`).join('')}</div>` : ''}
-          <div class="tr-eff">${plan.focus === 'auto' ? `이번 주 코치 계획: ${G.TRAIN_OPTIONS[ap.focus]} · ` : ''}${eff[ap.focus]}${ap.focus !== 'rest' ? ' · 컨디션 +5' : ''}</div></div>
+          <div class="tr-eff">${plan.focus === 'auto' ? `이번 주 코치 계획: ${G.TRAIN_OPTIONS[ap.focus]} · ` : ''}${eff[ap.focus]}${ap.focus !== 'rest' ? ` · 컨디션 +${2 + dorm}` : ''}</div></div>
       </div>`;
     }).join('');
     return `<div class="panel"><h2>주간 훈련</h2><div class="tr-list">${cards}</div>
-      <details class="help"><summary>규칙</summary><p>매주 한 번 적용(경기가 없는 주도 포함). 기본값 '코치 맡김'은 컨디션 55 미만이면 휴식, 아니면 세 능력치 중 가장 낮은 것을 훈련합니다. 종합은 세 능력치의 평균이라, 능력치가 소수점 단위로 쌓여 몇 주에 1씩 오릅니다. 어리고 잠재력 남은 선수가 많이 큽니다. 훈련은 컨디션 +5, 휴식 +18(숙소 단계마다 더 회복), 경기 출전 -6, 적자일 때 매주 -4.</p></details></div>`;
+      <details class="help"><summary>규칙</summary><p>매주 한 번 적용(경기가 없는 주도 포함). 기본값 '코치 맡김'은 컨디션 55 미만이면 휴식, 아니면 세 능력치 중 가장 낮은 것을 훈련합니다. 종합은 세 능력치의 평균이라, 능력치가 소수점 단위로 쌓여 몇 주에 1씩 오릅니다. 어리고 잠재력 남은 선수가 많이 큽니다. 훈련은 컨디션 +2(숙소 단계마다 +1), 휴식 +18(숙소 단계마다 +4), 경기 출전 세트마다 -6. 컨디션이 낮으면 경기력이 크게 떨어집니다(50이면 약 -7%), 적자일 때 매주 -4.</p></details></div>`;
   }
 
   // ---------- 이적시장 ----------
@@ -835,14 +835,14 @@
     const L = app.st.lockedMatch; if (!L || L.key !== lockKey(mm)) return false;
     const me = human(), opp = mm.side === 0 ? mm.b : mm.a;
     app.draft = { d: G.newDraft(), side: mm.side, a: mm.a, b: mm.b, me, opp, rng: G.makeRng(1) };
-    startMatch({ a: L.sa, b: L.sb }, L.seed); app.flash = ''; if (app.match) app.match.resumed = true; return true;
+    startMatch({ a: L.sa, b: L.sb }, L.seed, L.tac || []); app.flash = ''; if (app.match) { app.match.resumed = true; render(); } return true;
   }
   function startDraft() {
     const mm = myMatch(); if (!mm) return;
     seriesFor(mm, false);
     if (resumeLocked(mm)) return;
     const me = human(), opp = mm.side === 0 ? mm.b : mm.a;
-    app.draft = { d: G.newDraft(), side: mm.side, a: mm.a, b: mm.b, me, opp, rng: G.weekRng(app.st, 'draft' + mm.a.id + mm.b.id + setSalt()), done: false };
+    app.draft = { d: G.newDraft(), side: mm.side, a: mm.a, b: mm.b, me, opp, rng: G.weekRng(app.st, 'draft' + mm.a.id + mm.b.id + setSalt() + 't' + (app.st.draftTry = (app.st.draftTry || 0) + 1)), done: false }; save(); // 다시 들어오면 AI 밴픽도 달라짐(나갔다 들어와 정찰 방지)
     app.screen = 'draft'; render(); aiDraftTick();
   }
   function aiDraftTick() {
@@ -949,7 +949,10 @@
   }
 
   // ---------- 경기 ----------
-  function startMatch(specs, lockedSeed) {
+  // 상대 전술은 실시간 경기에서 1분(600틱) 뒤에 드러남. 다시보기는 처음부터 공개
+  const TAC_REVEAL = 600;
+  const tacLabel = (M, s) => { const hide = !M.replay && app.draft && s !== app.draft.side && M.sim.tick < TAC_REVEAL; return hide ? '전술 ?' : G.TACTICS[M.sim.teams[s].spec.tactic].label; };
+  function startMatch(specs, lockedSeed, lockedTac) {
     const D = app.draft;
     const seed = lockedSeed ?? (G.weekRng(app.st, 'match' + D.a.id + D.b.id + setSalt())() * 1e9 >>> 0);
     let sa, sb;
@@ -961,8 +964,8 @@
       [sa, sb] = D.side === 0 ? [mySpec, oppSpec] : [oppSpec, mySpec];
       D.me.tactic = D.tactic;
     }
-    if (!app.online) { app.st.lockedMatch = { key: lockKey({ a: D.a, b: D.b }), sa, sb, seed }; save(); }
-    app.match = { sim: new G.Sim(sa, sb, seed), sa, sb, seed, speed: G.SETTINGS.speed || 2, acc: 0, last: performance.now(), raf: 0, applied: false, fx: Object.assign(G.newMatchFx(), { sfx: true }), intro: { until: performance.now() + 2600, dur: 2600, specs: [sa, sb] } };
+    if (!app.online && !lockedTac) { app.st.lockedMatch = { key: lockKey({ a: D.a, b: D.b }), sa, sb, seed, tac: [] }; save(); }
+    app.match = { sim: new G.Sim(sa, sb, seed, { tacticLog: lockedTac || [], react: 1 - D.side }), sa, sb, seed, speed: G.SETTINGS.speed || 2, acc: 0, last: performance.now(), raf: 0, applied: false, fx: Object.assign(G.newMatchFx(), { sfx: true }), intro: { until: performance.now() + 2600, dur: 2600, specs: [sa, sb], hide: 1 - D.side } };
     app.screen = 'match'; render(); loop();
   }
   function loop() {
@@ -990,19 +993,19 @@
     const M = app.match, sim = M.sim;
     $app.innerHTML = `<div class="wrap match">
       <div class="score">
-        <div class="tn" style="color:${SIDE_COLORS[0]}">${!M.replay && app.draft && app.draft.side === 0 ? '<span class="us-tag">우리</span>' : ''}${crest(teamOf(M.sa.name, 0), 32)}${esc(M.sa.name)} <span class="dim tac-l" data-side="0" style="font-size:12px;text-shadow:none">${G.TACTICS[M.sa.tactic].label}</span></div>
+        <div class="tn" style="color:${SIDE_COLORS[0]}">${!M.replay && app.draft && app.draft.side === 0 ? '<span class="us-tag">우리</span>' : ''}${crest(teamOf(M.sa.name, 0), 32)}${esc(M.sa.name)} <span class="dim tac-l" data-side="0" style="font-size:12px;text-shadow:none">${tacLabel(M, 0)}</span></div>
         <div><div class="mid" id="mScore"></div><div class="clock" id="mClock"></div></div>
-        <div class="tn" style="color:${SIDE_COLORS[1]}"><span class="dim tac-l" data-side="1" style="font-size:12px;text-shadow:none">${G.TACTICS[M.sb.tactic].label}</span> ${esc(M.sb.name)}${crest(teamOf(M.sb.name, 1), 32)}${!M.replay && app.draft && app.draft.side === 1 ? '<span class="us-tag">우리</span>' : ''}</div>
+        <div class="tn" style="color:${SIDE_COLORS[1]}"><span class="dim tac-l" data-side="1" style="font-size:12px;text-shadow:none">${tacLabel(M, 1)}</span> ${esc(M.sb.name)}${crest(teamOf(M.sb.name, 1), 32)}${!M.replay && app.draft && app.draft.side === 1 ? '<span class="us-tag">우리</span>' : ''}</div>
       </div>
       <div class="cv-wrap"><canvas id="cv" width="${G.MAP.W}" height="${130 * 3}"></canvas>
         <div class="pause-ov" id="pauseOv" hidden><div class="panel"><h2>일시정지</h2>
           ${[['sound', '효과음'], ['shake', '화면 흔들림'], ['flash', '화면 번쩍임'], ['nums', '피해 숫자'], ['names', '선수 이름표']].map(([k, l]) => `<label class="tg"><input type="checkbox" data-set="${k}" ${G.SETTINGS[k] ? 'checked' : ''}><span><b>${l}</b></span></label>`).join('')}
           <div class="row" style="margin-top:12px"><button class="primary" data-act="pause">계속 ▶</button><button data-act="skip">결과로 건너뛰기</button></div></div></div></div>
-      ${M.resumed ? '<div class="resumed">중단됐던 경기입니다. 결과는 이미 정해져 있어 같은 경기를 처음부터 다시 재생합니다.</div>' : ''}
+      ${M.resumed ? '<div class="resumed">중단됐던 경기입니다. 그때까지 내린 감독 지시대로 처음부터 다시 재생되며, 이 경기에서는 지시를 더 바꿀 수 없습니다.</div>' : ''}
       <div class="row ctl" style="margin:10px 0">
         ${[1, 2, 4, 8].map(s => `<button data-speed="${s}" class="${M.speed === s ? 'primary' : ''}">${s}배속</button>`).join('')}
         <button data-act="pause">일시정지 Ⅱ</button><button data-act="skip">결과로 건너뛰기</button><span class="dim legend" title="선수 칸 설명">★ 아이템 단계 · 초상화 위 숫자 = 부활까지 남은 초 · 전장에 뜨는 숫자 = 피해량</span><span class="spacer"></span>
-        ${!M.replay && app.draft ? `<span class="dim">감독 지시:</span> ${Object.entries(G.TACTICS).map(([k, x]) => `<button data-livetac="${k}" title="${x.desc}" class="${M.sim.teams[app.draft.side].spec.tactic === k ? 'primary' : ''}">${x.label}</button>`).join('')}` : ''}
+        ${!M.replay && app.draft ? `<span class="dim">감독 지시:</span> ${Object.entries(G.TACTICS).map(([k, x]) => `<button data-livetac="${k}" title="${x.desc}" class="${M.sim.teams[app.draft.side].spec.tactic === k ? 'primary' : ''}" ${M.resumed ? 'disabled' : ''}>${x.label}</button>`).join('')}` : ''}
       </div>
       <div id="mResult"></div>
       <div class="teams2">${[0, 1].map(t => `<div class="tpanel t${t}" style="--tc:${SIDE_COLORS[t]}">${sim.heroes.filter(h => h.team === t).map(h => `
@@ -1020,6 +1023,7 @@
     G.drawSim(cv.getContext('2d'), sim, SIDE_COLORS, { fx: M.fx, alpha: M.acc, now: performance.now(), intro: M.intro, outro: M.outro, zoom: 3, top: 8 });
     const sec = Math.floor(sim.tick / G.TPS);
     document.getElementById('mScore').innerHTML = `<span style="color:${SIDE_COLORS[0]}">${sim.teams[0].kills}</span> : <span style="color:${SIDE_COLORS[1]}">${sim.teams[1].kills}</span>`;
+    document.querySelectorAll('.tac-l').forEach(el => { const v = tacLabel(M, +el.dataset.side); if (el.textContent !== v) el.textContent = v; });
     document.getElementById('mClock').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · 포탑 ${sim.teams[0].towers} : ${sim.teams[1].towers}`;
     M.skMax = M.skMax || {};
     for (const h of sim.heroes) {
@@ -1107,10 +1111,10 @@
     if (b.dataset.tab) { app.tab = b.dataset.tab; if (app.tab === 'training' && app.st && app.st.guide && !app.st.guide.train) { app.st.guide.train = true; save(); } return render(); }
     if (b.dataset.hero) return humanDraft(b.dataset.hero);
     if (b.dataset.livetac) {
-      const M = app.match; if (!M || M.replay || !app.draft) return;
-      M.sim.setTactic(app.draft.side, b.dataset.livetac);
+      const M = app.match; if (!M || M.replay || M.resumed || !app.draft) return;
+      const c = M.sim.setTactic(app.draft.side, b.dataset.livetac);
+      if (app.st.lockedMatch && !app.online) { (app.st.lockedMatch.tac = app.st.lockedMatch.tac || []).push(c); save(); } // 새로고침해도 같은 지시가 그대로 재생되게
       document.querySelectorAll('[data-livetac]').forEach(x => x.classList.toggle('primary', x === b));
-      const lab = document.querySelector(`.tac-l[data-side="${app.draft.side}"]`); if (lab) lab.textContent = G.TACTICS[b.dataset.livetac].label;
       return;
     }
     if (b.dataset.speed) { app.match.speed = +b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('primary', x === b)); return; }

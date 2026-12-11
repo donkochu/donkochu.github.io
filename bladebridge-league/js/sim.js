@@ -21,6 +21,7 @@
     constructor(specA, specB, seed, opts = {}) {
       this.rng = G.makeRng(seed);
       this.tacticLog = []; this.pendingTactics = (opts.tacticLog || []).slice().sort((a, b) => a.tick - b.tick);
+      this.seed = seed >>> 0; this.react = opts.react ?? -1; // react: 경기 중 상대 지시에 대응하는 AI 쪽(실시간 경기만, 다시보기는 기록대로)
       this.tick = 0; this.units = []; this.fx = []; this.feed = []; this.events = []; this.nextId = 1;
       this.winner = -1; this.ended = false; this.endReason = '';
       this.teams = [specA, specB].map((s, i) => ({
@@ -47,7 +48,7 @@
     perf(p, heroId) {
       const tr = p.traits || [];
       const m = (p.mastery && p.mastery[heroId]) ?? (tr.includes('flexible') ? 40 : 25);
-      let v = (0.7 + p.mech * 0.006) * (0.8 + m * 0.004) * (0.92 + (p.condition ?? 80) * 0.001);
+      let v = (0.7 + p.mech * 0.006) * (0.8 + m * 0.004) * (0.8 + (p.condition ?? 80) * 0.0025); // 컨디션 50 → 0.925, 80 → 1.0, 100 → 1.05
       if (tr.includes('specialist') && m >= 80) v *= 1.06;
       return v;
     }
@@ -123,9 +124,15 @@
       this.teams[team].tactic = G.TACTICS[key]; this.teams[team].spec = { ...this.teams[team].spec, tactic: key };
       this.tacticLog.push({ tick: this.tick, team, tactic: key });
       this.feed.push({ t: this.tick, team, text: `${this.teams[team].spec.name} 전술 변경: ${G.TACTICS[key].label}`, big: true });
+      // AI 대응: 사람이 지시를 바꾸면 절반 확률로 30초 뒤 그 전술의 상성으로 맞받음(틱·시드로 정해져 다시 재생해도 같음)
+      if (this.react === 1 - team) {
+        const r = G.makeRng((this.seed ^ Math.imul(this.tick + 1, 2654435761)) >>> 0)();
+        const counter = Object.keys(G.TAC_EDGE).find(k => G.TAC_EDGE[k] === key);
+        if (counter && r < 0.5) { this.pendingTactics.push({ tick: this.tick + 300, team: 1 - team, tactic: counter }); this.pendingTactics.sort((a, b) => a.tick - b.tick); }
+      }
     }
     // 실시간 관전 중 감독 지시. 다음 틱부터 적용
-    setTactic(team, key) { this.pendingTactics.push({ tick: this.tick + 1, team, tactic: key }); }
+    setTactic(team, key) { const c = { tick: this.tick + 1, team, tactic: key }; this.pendingTactics.push(c); this.pendingTactics.sort((a, b) => a.tick - b.tick); return c; }
 
     // 특성에 따른 피해 배율
     traitMul(src, dst) {
@@ -177,6 +184,9 @@
       if (src && src.type === 'hero' && dst.type === 'hero' && G.COUNTER) amount *= 1 + (G.COUNTER_K || 0) * (G.COUNTER[src.def.id]?.[dst.def.id] || 0);
       if (src && src.syn) amount *= src.syn;
       if (this.hasTrait(dst, 'sturdy')) amount *= 0.95;
+      // 팀워크 = 연계 피해: 같은 적을 함께 노리는 아군 수만큼(최대 2) 팀워크 50 기준으로 더하거나 뺌
+      if (src && src.type === 'hero' && dst.type === 'hero' && src.player) { let fo = 0; for (const a of this.heroes) if (a !== src && !a.dead && a.team === src.team && a.target === dst) fo++;
+        if (fo) amount *= 1 + Math.min(2, fo) * ((src.player.team ?? 50) - 50) * (G.TUNE.teamK ?? 0.004); }
       if (src && src.type === 'hero' && dst.type === 'hero') { amount *= G.TUNE.heroDmg; const ts = this.teams[src.team].spec.tactic, td = this.teams[dst.team].spec.tactic; if (G.TAC_EDGE[ts] === td) amount *= 1 + (G.TUNE.tacEdge ?? 0.12); }
       let dmg = amount * 100 / (100 + dst.armor);
       if (dst.shield > 0) { const a = Math.min(dst.shield, dmg); dst.shield -= a; dmg -= a; }

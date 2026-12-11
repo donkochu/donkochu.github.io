@@ -531,7 +531,7 @@
       const xc = (s ? cw * 0.75 : cw * 0.25) + off, sp = I.specs[s];
       ctx.textAlign = 'center';
       ctx.font = `bold 24px ${G.PIXEL_FONT}`; ctx.fillStyle = colors[s]; ctx.fillText(sp.name, xc, 50);
-      ctx.font = `12px ${G.PIXEL_FONT}`; ctx.fillStyle = '#9c9484'; ctx.fillText(G.TACTICS[sp.tactic]?.label || '', xc, 70);
+      ctx.font = `12px ${G.PIXEL_FONT}`; ctx.fillStyle = '#9c9484'; ctx.fillText(I.hide === s ? '전술 ?' : (G.TACTICS[sp.tactic]?.label || ''), xc, 70);
       sp.picks.forEach((p, i) => {
         const X = xc - 200 + i * 80, Y = 96, un = G.unitImg(p.heroId), im = G.heroImg(p.heroId), def = G.HERO_BY_ID[p.heroId];
         const pop = Math.max(0, Math.min(1, (t - 0.12 - i * 0.05) / 0.1)), dy = Math.round((1 - pop) * 24);
