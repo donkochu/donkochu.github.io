@@ -229,7 +229,8 @@
     for (const h of res.heroes) {
       const p = st.players[h.playerId]; if (!p) continue;
       p.season.games++; p.season.k += h.k; p.season.d += h.d; p.season.a += h.a;
-      p.mastery[h.heroId] = Math.min(99, G.mastery(p, h.heroId) + 1.5);
+      const own = G.team(st, p.teamId);
+      p.mastery[h.heroId] = Math.min(99, G.mastery(p, h.heroId) + 1.5 * (1 + (own ? G.facLv(own, 'lab') : 0) * 0.3));
       const led = res.heroes.some(o => o !== h && o.team === h.team && (st.players[o.playerId]?.traits || []).includes('leader'));
       p.condition = clamp(p.condition - ((p.traits || []).includes('steady') ? 3 : 6) + (led ? 2 : 0), 0, 100);
       if (h.team === res.winner) { const s = h.k * 3 + h.a * 1.5 - h.d * 1.5 + h.dmg / 1000; if (s > ms) { ms = s; mvp = h; } }
@@ -268,7 +269,9 @@
       // 재정
       const pay = t.roster.reduce((a, id) => a + st.players[id].salary, 0);
       if (!t.sponsor && t.offers) t.sponsor = t.offers[0]; // 고르지 않으면 안정형
-      t.budget += G.sponsorOf(t).weekly - pay;
+      t.budget += G.sponsorOf(t).weekly - pay - Object.keys(G.FACILITIES).reduce((a, k) => a + G.facLv(t, k) * G.FAC_UPKEEP, 0);
+      // AI 시설 투자: 공사비의 2배 이상 여유가 있으면 가장 낮은 시설부터
+      if (!t.human) { const k = Object.keys(G.FACILITIES).sort((a, b) => G.facLv(t, a) - G.facLv(t, b))[0], lv = G.facLv(t, k); if (lv < G.FAC_COST.length && t.budget > G.FAC_COST[lv] * 2 + 1500 && G.sponsorOf(t).weekly - G.weeklyCost(st, t) - G.FAC_UPKEEP > -300) G.upgradeFacility(t, k); }
       // AI 훈련 계획
       if (!t.human) for (const id of t.roster) {
         const p = st.players[id];
@@ -281,11 +284,12 @@
         const room = clamp((p.potential - G.overall(p)) / 25, 0.1, 1.2);
         const tr = p.traits || [];
         const mentored = p.age <= 22 && t.roster.some(o => o !== id && (st.players[o].traits || []).includes('mentor'));
-        const gain = (mentored ? 1.15 : 1) * 1.6 * ageF * room * (0.6 + rng() * 0.8) * (0.7 + p.condition / 300) * (tr.includes('grower') ? 1.4 : 1) * (tr.includes('lazy') ? 0.65 : 1);
-        if (plan.focus === 'rest') p.condition = clamp(p.condition + 18, 0, 100);
+        const gain = (1 + G.facLv(t, 'train') * 0.12) * (mentored ? 1.15 : 1) * 1.6 * ageF * room * (0.6 + rng() * 0.8) * (0.7 + p.condition / 300) * (tr.includes('grower') ? 1.4 : 1) * (tr.includes('lazy') ? 0.65 : 1);
+        const dorm = G.facLv(t, 'dorm'), lab = 1 + G.facLv(t, 'lab') * 0.3;
+        if (plan.focus === 'rest') p.condition = clamp(p.condition + 18 + dorm * 4, 0, 100);
         else {
-          p.condition = clamp(p.condition + 3, 0, 100);
-          if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) p.mastery[hid] = Math.min(99, G.mastery(p, hid) + 3 + rng() * 4); }
+          p.condition = clamp(p.condition + 3 + dorm, 0, 100);
+          if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) p.mastery[hid] = Math.min(99, G.mastery(p, hid) + (3 + rng() * 4) * lab); }
           else p[plan.focus] = Math.min(99, +(p[plan.focus] + gain).toFixed(1));
         }
         if (t.human && G.overall(p) > before) news.push(`${p.name} 능력치 상승 (종합 ${before} → ${G.overall(p)})`);
@@ -357,6 +361,23 @@
     team.budget -= fee; p.contract = (p.contract ?? 1) + 2;
     return null;
   };
+
+  // ---------- 구단 시설 ----------
+  G.FACILITIES = {
+    train: { label: '훈련장', desc: lv => `훈련 성장 +${lv * 12}%` },
+    dorm: { label: '숙소', desc: lv => `휴식 회복 +${lv * 4}, 매주 컨디션 +${lv}` },
+    lab: { label: '분석실', desc: lv => `경기·영웅 훈련 숙련 상승 +${lv * 30}%` },
+  };
+  G.FAC_COST = [1500, 3000, 5000]; G.FAC_UPKEEP = 40; // 단계별 공사비, 단계당 주간 유지비
+  G.facLv = (t, k) => (t.fac && t.fac[k]) || 0;
+  G.upgradeFacility = function (team, k) {
+    const lv = G.facLv(team, k); if (!G.FACILITIES[k]) return '없는 시설입니다.';
+    if (lv >= G.FAC_COST.length) return '이미 최고 단계입니다.';
+    const cost = G.FAC_COST[lv]; if (team.budget < cost) return '예산이 부족합니다.';
+    team.budget -= cost; team.fac = { ...(team.fac || {}), [k]: lv + 1 };
+    return null;
+  };
+  G.weeklyCost = (st, t) => t.roster.reduce((a, id) => a + st.players[id].salary, 0) + Object.keys(G.FACILITIES).reduce((a, k) => a + G.facLv(t, k) * G.FAC_UPKEEP, 0);
 
   // ---------- 스폰서 ----------
   const BRANDS = ['번개라면', '청춘에너지', '바람통신', '달빛가구', '꿀잠침대', '다람쥐마트', '별빛안경', '구름택시', '파도수산', '햇살우유', '참새방앗간', '모래시계'];

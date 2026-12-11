@@ -317,3 +317,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .offer > b { font-size: 18px; margin-bottom: 4px; }
 .expiring { display: grid; gap: 6px; margin-bottom: 14px; }
 .exp-row { display: flex; align-items: center; gap: 10px; background: var(--bg2); padding: 6px 10px 6px 6px; clip-path: var(--cut); }
+/* 시설 */
+.facs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.fac { display: flex; gap: 12px; background: var(--bg2); padding: 10px; clip-path: var(--cut); }
+.fac img { width: 96px; height: 64px; image-rendering: pixelated; flex: none; }
+.fac-b { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.fac-b b { font-size: 16px; }
+.fac-b button { align-self: flex-start; margin-top: 4px; }
+.pips { display: flex; gap: 3px; } .pips i { width: 14px; height: 6px; background: #2a2622; box-shadow: 0 0 0 1px #0b0a0c; } .pips i.on { background: var(--gold); }
+.fin td:last-child { text-align: right; width: 120px; } .fin tr.sum td { border-top: 2px solid var(--line); }

@@ -259,8 +259,8 @@
 
   function topBar() {
     const t = human(), st = app.st;
-    const tabs = app.online ? { home: '홈', prep: '경기 준비', roster: '로스터', training: '훈련', market: '이적시장', league: '리그', heroes: '영웅 도감' }
-      : { home: '홈', roster: '로스터', training: '훈련', market: '이적시장', league: '리그', heroes: '영웅 도감' };
+    const tabs = app.online ? { home: '홈', prep: '경기 준비', roster: '로스터', training: '훈련', market: '이적시장', club: '구단', league: '리그', heroes: '영웅 도감' }
+      : { home: '홈', roster: '로스터', training: '훈련', market: '이적시장', club: '구단', league: '리그', heroes: '영웅 도감' };
     return `<div class="top">
       <span class="brand">칼날다리 리그</span>
       <span class="stat">${crest(t, 24, true)}<b style="color:${t.color}">${esc(t.name)}</b></span>
@@ -274,7 +274,7 @@
   }
 
   function renderMain() {
-    const body = { home: tabHome, prep: tabPrep, roster: tabRoster, training: tabTraining, market: tabMarket, league: tabLeague, heroes: tabHeroes }[app.tab]();
+    const body = { home: tabHome, prep: tabPrep, roster: tabRoster, training: tabTraining, market: tabMarket, club: tabClub, league: tabLeague, heroes: tabHeroes }[app.tab]();
     const sys = app.overlay === 'sys' ? `<div class="sys-ov"><div class="panel menu"><h2>메뉴</h2><div class="menu-list">
       <button class="primary mi" data-act="sysMenu"><b>계속하기</b></button>
       <button class="mi" data-act="goScreen" data-id="settings"><b>설정</b></button>
@@ -440,6 +440,37 @@
       <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>판단력</b> 빠질 타이밍, 스킬 대상, 여러 명 맞히기. <b>팀워크</b> 같은 적 같이 치기. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 스폰서 300G/주, 승리 500G, 패배 200G.</p></details>
       ${traitDict()}
     </div>`;
+  }
+
+  // ---------- 구단 운영: 시설·재정 ----------
+  function facArt(k, lv) { // 시설 도트 그림 (단계가 오를수록 커지고 불이 켜짐)
+    const c = document.createElement('canvas'); c.width = 48; c.height = 32; const x = c.getContext('2d');
+    x.fillStyle = '#16121c'; x.fillRect(0, 0, 48, 32); x.fillStyle = '#2b2433'; x.fillRect(0, 26, 48, 6);
+    const col = { train: '#ff7a2a', dorm: '#7fc97f', lab: '#5a8ed6' }[k], w = 16 + lv * 6, h = 10 + lv * 3, X = 24 - w / 2, Y = 26 - h;
+    x.fillStyle = '#5f564c'; x.fillRect(X, Y, w, h); x.fillStyle = '#756a5d'; x.fillRect(X, Y, w, 1);
+    x.fillStyle = col; x.fillRect(X - 2, Y - 3, w + 4, 3); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(X - 2, Y - 1, w + 4, 1);
+    for (let i = 0; i < 1 + lv; i++) { x.fillStyle = lv ? '#ffd34d' : '#2a2622'; x.fillRect(X + 3 + i * 6, Y + 3, 3, 3); }
+    x.fillStyle = '#3a2f26'; x.fillRect(22, Y + h - 5, 4, 5);
+    return c.toDataURL();
+  }
+  function tabClub() {
+    const st = app.st, t = human(), sp = G.sponsorOf(t);
+    const pay = t.roster.reduce((a, id) => a + st.players[id].salary, 0), up = Object.keys(G.FACILITIES).reduce((a, k) => a + G.facLv(t, k) * G.FAC_UPKEEP, 0);
+    const net = sp.weekly - pay - up;
+    const cards = Object.entries(G.FACILITIES).map(([k, f]) => {
+      const lv = G.facLv(t, k), max = lv >= G.FAC_COST.length, cost = G.FAC_COST[lv];
+      return `<div class="fac"><img src="${facArt(k, lv)}" alt=""><div class="fac-b"><b>${f.label}</b><div class="pips">${G.FAC_COST.map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div>
+        <span>${lv ? f.desc(lv) : '<span class="dim">아직 없음</span>'}</span>${max ? '<span class="dim">최고 단계</span>' : `<span class="dim">다음: ${f.desc(lv + 1)}</span>`}
+        ${max ? '' : `<button class="${t.budget >= cost ? 'primary' : ''}" data-act="facUp" data-id="${k}" ${t.budget >= cost ? '' : 'disabled'}>${lv ? '증축' : '짓기'} ${cost.toLocaleString()}G</button>`}<span class="dim" style="font-size:11px">유지비 단계당 주 ${G.FAC_UPKEEP}G</span></div></div>`;
+    }).join('');
+    return `<div class="panel"><h2>시설</h2><div class="facs">${cards}</div></div>
+      <div class="panel"><h2>재정 <span class="dim" style="font-size:12px">한 주 기준</span></h2><table class="fin">
+        <tr><td>스폰서 ${esc(sp.name)}${sp.kind ? ` <span class="dim">(${sp.kind})</span>` : ''}</td><td class="green">+${sp.weekly}</td></tr>
+        ${sp.win ? `<tr><td>스폰서 승리 보너스 <span class="dim">(이길 때마다)</span></td><td class="green">+${sp.win}</td></tr>` : ''}${sp.champ ? `<tr><td>스폰서 우승 보너스</td><td class="green">+${sp.champ.toLocaleString()}</td></tr>` : ''}
+        <tr><td>경기 수당 <span class="dim">(승 500 / 패 200)</span></td><td class="green">+200~500</td></tr>
+        <tr><td>주급 <span class="dim">(${t.roster.length}명)</span></td><td class="red">−${pay}</td></tr>
+        <tr><td>시설 유지비</td><td class="red">−${up}</td></tr>
+        <tr class="sum"><td><b>경기 수당 빼고</b></td><td class="${net >= 0 ? 'green' : 'red'}"><b>${net >= 0 ? '+' : ''}${net}</b></td></tr></table></div>`;
   }
 
   // ---------- 훈련 ----------
@@ -786,6 +817,7 @@
       case 'release': return doAct(st => { const p = st.players[id]; return G.release(st, G.humanTeam(st), id) || `${p.name} 선수를 방출했습니다.`; });
       case 'sign': return doAct(st => { const p = st.players[id]; return G.sign(st, G.humanTeam(st), id) || `${p.name} 선수를 영입했습니다. (−${G.signFee(p)}G)`; });
       case 'replay': return startReplay(+b.dataset.i);
+      case 'facUp': return doAct(st => { const t = G.humanTeam(st); return G.upgradeFacility(t, id) || `${G.FACILITIES[id].label} ${G.facLv(t, id)}단계 완공`; });
       case 'resign': return doAct(st => { const p = st.players[id]; return G.resign(st, G.humanTeam(st), id) || `${p.name} 선수와 2시즌 재계약했습니다. (−${G.resignFee(p)}G)`; });
       case 'sponsor': return doAct(st => { const t = G.humanTeam(st); if (t.sponsor || !t.offers) return; t.sponsor = t.offers[+id]; return `${t.sponsor.name}(${t.sponsor.kind})와 스폰서 계약을 맺었습니다.`; });
       case 'ready': return doAct(st => { const t = G.humanTeam(st); t.readyWeek = t.readyWeek === st.week ? -1 : st.week; });
