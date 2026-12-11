@@ -60,6 +60,19 @@
     { id: 'soulmage',  name: '귀령', title: '혼령술사', glyph: '귀', role: 'MAGE',     skill: { kind: 'siphon',     name: '영혼 흡수',   cd: 80,  dmg: 185, heal: 0.6, range: 220 } },
     { id: 'blossom',   name: '다솜', title: '꽃의무녀', glyph: '다', role: 'SUPPORT',  skill: { kind: 'teamheal',   name: '꽃비',       cd: 120, heal: 180, radius: 170 } },
   ];
+  // 같은 역할 안에서도 영웅마다 기본 능력치가 다르게: 스킬 성격에 따른 기울기 + 이름 해시로 작은 개성
+  const SKILL_LEAN = {
+    heal: { atk: 0.9, hp: 1.05 }, teamheal: { atk: 0.88, hp: 1.08, spd: 0.97 }, shield: { hp: 1.1, atk: 0.92 }, teamshield: { hp: 1.12, atk: 0.9, armor: 1.1 },
+    aoe: { range: 1.1, atk: 0.95, hp: 0.95 }, aoestun: { range: 1.05, hp: 1.04, atk: 0.92 }, nuke: { atk: 1.1, hp: 0.92 }, execute: { atk: 1.08, as: 0.94, hp: 0.94 },
+    siphon: { atk: 1.04, hp: 0.97, armor: 1.08 }, dash: { spd: 1.07, hp: 1.03, armor: 0.94 }, blink: { spd: 1.08, hp: 0.9, atk: 1.06 }, hook: { hp: 1.08, range: 1.1, atk: 0.9 },
+    stun: { hp: 1.08, armor: 1.08, atk: 0.93 }, spin: { hp: 1.05, armor: 1.05, spd: 0.96 }, drain: { hp: 1.06, atk: 0.97, as: 1.04 }, rally: { as: 0.92, hp: 1.02, atk: 0.95 }, haste: { as: 0.9, atk: 1.05, hp: 0.95 },
+  };
+  const hh = (str, k) => { let x = 2166136261; for (const c of str + k) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return ((x >>> 0) % 1000) / 1000; };
+  G.HEROES.forEach(h => {
+    const L = SKILL_LEAN[h.skill.kind] || {}, r = G.ROLES[h.role], m = {};
+    for (const k of ['hp', 'atk', 'range', 'as', 'armor', 'spd']) m[k] = (L[k] || 1) * (1 + (hh(h.id, k) - 0.5) * 0.08);
+    h.stats = { hp: Math.round(r.hp * m.hp / 10) * 10, atk: Math.round(r.atk * m.atk), range: Math.round(r.range * m.range), as: +(r.as * m.as).toFixed(1), armor: Math.round(r.armor * m.armor), spd: +(r.spd * m.spd).toFixed(2) };
+  });
   G.HERO_BY_ID = {};
   G.HEROES.forEach(h => (G.HERO_BY_ID[h.id] = h));
 

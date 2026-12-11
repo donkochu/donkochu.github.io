@@ -53,7 +53,7 @@
     }
 
     addHero(t, pick, slot) {
-      const def = G.HERO_BY_ID[pick.heroId], role = G.ROLES[def.role], p = pick.player;
+      const def = G.HERO_BY_ID[pick.heroId], role = G.ROLES[def.role], p = pick.player, hs = def.stats || role;
       const patch = this.teams[t].spec.patch || {};
       const pm = (patch[def.id] || 1) * ((G.HERO_POWER && G.HERO_POWER[def.id]) || 1); // 시즌 패치 × 기본 균형 계수
       let perf = this.perf(p, def.id) * pm;
@@ -61,16 +61,16 @@
       if (tr.includes('erratic')) perf *= 0.92 + this.rng() * 0.16;
       const u = this.add({
         type: 'hero', team: t, def, role, player: p, slot, perf,
-        x: this.baseX(t), y: MAP.CY + (slot - 2) * 22, r: 12,
-        baseHp: role.hp, baseAtk: role.atk * perf, hp: role.hp, maxHp: role.hp, atk: role.atk * perf,
-        range: role.range, as: role.as, armor: role.armor, spd: role.spd, atkT: 0,
+        x: this.baseX(t) + (t ? -1 : 1) * (slot % 2) * 18, y: MAP.CY + (slot - 2) * 30, r: 12,
+        baseHp: hs.hp, baseAtk: hs.atk * perf, hp: hs.hp, maxHp: hs.hp, atk: hs.atk * perf,
+        range: hs.range, as: hs.as, armor: hs.armor, spd: hs.spd, atkT: 0,
         skillT: 30 + Math.floor(this.rng() * 40), stun: 0, shield: 0, shieldT: 0,
         buffAtk: 1, buffAtkT: 0, buffAs: 1, buffAsT: 0,
         dead: false, respawnAt: 0, gold: 0, itemLv: 0, retreating: false,
         target: null, retargetT: 0, hitBy: {}, aggroT: -999,
         st: { k: 0, d: 0, a: 0, dmg: 0, heal: 0, gold: 0 },
       });
-      u.homeY = MAP.CY + (slot - 2) * 24;
+      u.homeY = MAP.CY + (slot - 2) * 28;
       if (tr.includes('swift')) u.spd *= 1.03;
       if (tr.includes('shotcaller') && !this.teams[t].caller) this.teams[t].caller = u;
       return u;
@@ -272,7 +272,8 @@
       for (const o of this.heroes) {
         if (o === u || o.dead || o.team !== u.team) continue;
         const dx = u.x - o.x, dy = u.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
-        if (d < 20 && d > 0.01) { u.x += dx / d * 0.8; u.y = clampY(u.y + dy / d * 0.8); }
+        // 겹치지 않게: 가까우면 주로 위아래로 벌림 (화면에서 10명이 한 덩어리로 보이지 않게)
+        if (d < 30 && d > 0.01) { const k = (30 - d) / 30; u.x += dx / d * 0.6 * k; u.y = clampY(u.y + ((dy || (u.homeY - MAP.CY) || 1) / (d || 1)) * 1.6 * k + Math.sign(u.homeY - MAP.CY) * 0.3 * k); }
       }
     }
     tryAttack(u, tgt) {
@@ -403,12 +404,12 @@
           const melee = this.heroes.find(e => !e.dead && e.team !== h.team && e.range < 80 && dist(e, h) < 85);
           if (melee && h.atkT > 0) { this.moveToward(h, h.x - dir * 30, h.homeY); this.separate(h); return; }
         }
-        if (d <= h.range + (t.r || 0)) this.tryAttack(h, t);
+        if (d <= h.range + (t.r || 0)) { this.tryAttack(h, t); this.separate(h); }
         else {
           // 위험 지역으로는 들어가지 않음
           const nx = h.x + (t.x - h.x) / d * h.spd, ny = h.y + (t.y - h.y) / d * h.spd;
           const finishing = tac.dive && t.type === 'hero' && t.hp / t.maxHp < 0.4;
-          if (this.safeAt(h.team, nx, ny) || finishing || (this.adv(h.team) >= 2 && t.type === 'struct')) this.moveToward(h, t.x, t.y, h.range * 0.85);
+          if (this.safeAt(h.team, nx, ny) || finishing || (this.adv(h.team) >= 2 && t.type === 'struct')) this.moveToward(h, t.x, t.type === 'struct' ? t.y + (h.homeY - MAP.CY) * 0.6 : t.y + (h.homeY - MAP.CY) * 0.35, h.range * 0.85);
           else { h.target = null; }
         }
       } else {

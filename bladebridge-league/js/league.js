@@ -223,7 +223,7 @@
       ta.kd += res.teams[0].kills - res.teams[1].kills; tb.kd += res.teams[1].kills - res.teams[0].kills;
       ta.towers += res.teams[0].towers; tb.towers += res.teams[1].towers;
     }
-    win.budget += 500 + (G.sponsorOf(win).win || 0); lose.budget += 200;
+    win.budget += 300 + (G.sponsorOf(win).win || 0); lose.budget += 100;
     // MVP: 승리팀에서 (K*3 + A*1.5 - D*1.5 + 딜/1000)
     let mvp = null, ms = -1e9;
     for (const h of res.heroes) {
@@ -295,10 +295,14 @@
         }
         if (t.human && G.overall(p) > before) news.push(`${p.name} 능력치 상승 (종합 ${before} → ${G.overall(p)})`);
       }
-      // AI 영입: 로스터가 적고 돈이 있으면
-      if (!t.human && t.roster.length < 6) {
+      // AI 영입: 로스터가 적으면 보강, 이적 기간에는 주전보다 확실히 나은 자유계약 선수로 교체
+      if (!t.human && G.marketOpen(st)) {
+        const ps = t.roster.map(id => st.players[id]).sort((a, b) => G.overall(a) - G.overall(b)), worst = ps[0];
         const fa = G.freeAgents(st).filter(p => G.signFee(p) <= t.budget * 0.6).sort((a, b) => G.overall(b) - G.overall(a))[0];
-        if (fa && !G.sign(st, t, fa.id)) { news.push(`${t.name}, 자유계약 ${fa.name} 영입`); }
+        if (fa && (t.roster.length < 6 || G.overall(fa) >= G.overall(worst) + 5)) {
+          if (t.roster.length >= ROSTER_MAX) G.release(st, t, worst.id);
+          if (!G.sign(st, t, fa.id)) st.news.push({ week: st.week, text: `${t.name}, 자유계약 ${fa.name}(종합 ${G.overall(fa)}) 영입` });
+        }
       }
     }
     // 자유계약 선수 컨디션 회복
@@ -308,7 +312,7 @@
     // 시즌 중간 밸런스 패치 (팀파이트 매니저처럼 시즌 도중에도 메타가 바뀜)
     st.regLen = st.regLen || st.schedule.length;
     if (st.week === Math.floor(st.regLen / 2)) {
-      const notes = G.makePatch(st, 5, 5);
+      const notes = G.makePatch(st, 6, 5);
       st.lastPatch = { season: st.season, week: st.week, items: notes.items || [] };
       st.news.push({ week: st.week, text: notes.length ? `시즌 중간 패치: 영웅 ${notes.length}명 조정` : '시즌 중간 패치: 변경 없음' });
     }
@@ -431,8 +435,13 @@
     }
   }
   G.dealSponsors = dealSponsors;
+  // 방출 위약금: 남은 계약 시즌 × 주급 4주치 (계약 만료 시즌이면 절반)
+  G.releaseFee = p => Math.round(p.salary * 4 * Math.max(0.5, (p.contract ?? 1) - 0.5) / 10) * 10;
   G.release = function (st, team, pid) {
     if (team.roster.length <= ROSTER_MIN) return `로스터는 최소 ${ROSTER_MIN}명이어야 합니다.`;
+    const fee = G.releaseFee(st.players[pid]);
+    if (team.budget < fee) return `위약금 ${fee}G가 부족합니다.`;
+    team.budget -= fee;
     team.roster = team.roster.filter(id => id !== pid); st.players[pid].teamId = null; delete team.train[pid];
     return null;
   };
@@ -457,12 +466,12 @@
     const cand = G.HEROES.map(h => { const o = hs[h.id]; return { h, o, wr: o.picks ? o.wins / o.picks : 0.5 }; })
       .filter(c => c.o.picks >= minPicks && Math.abs(c.wr - 0.5) >= 0.05)
       .sort((a, b) => Math.abs(b.wr - 0.5) * Math.sqrt(b.o.picks) - Math.abs(a.wr - 0.5) * Math.sqrt(a.o.picks)).slice(0, maxChanges);
-    for (const { h, wr } of cand) {
+    for (const { h, wr, o } of cand) {
       const d = wr >= 0.6 ? -0.06 : wr >= 0.55 ? -0.03 : wr <= 0.4 ? 0.06 : 0.03;
       const cur = st.patch[h.id] || 1;
       st.patch[h.id] = Math.round(Math.max(0.8, Math.min(1.2, cur + d)) * 100) / 100;
       notes.push(`${h.name} ${d > 0 ? '상향' : '하향'} (승률 ${Math.round(wr * 100)}%, 성능 ×${st.patch[h.id]})`);
-      (notes.items = notes.items || []).push({ id: h.id, up: d > 0, wr: Math.round(wr * 100), v: st.patch[h.id] });
+      (notes.items = notes.items || []).push({ id: h.id, up: d > 0, wr: Math.round(wr * 100), v: st.patch[h.id], d: Math.round(d * 100), n: o.picks });
     }
     return notes;
   };

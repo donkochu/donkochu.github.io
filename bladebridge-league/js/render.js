@@ -226,6 +226,16 @@
       F.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.6 * sp, g: 0.04, life, max: life, col, s: Math.random() < 0.3 ? 2 : 1 });
     }
   }
+  // 스킬 효과: 글자 대신 종류별 모양 (회복=초록 십자, 보호막=금빛 고리, 강화=위로 솟는 불꽃, 범위=충격파, 돌진=잔상, 단일=섬광)
+  function skillFx(F, e, bx, by, col, now) {
+    const k = e.sk; F.rings = F.rings || [];
+    if (k === 'heal' || k === 'teamheal') { for (let i = 0; i < (k === 'teamheal' ? 14 : 8); i++) F.parts.push({ x: bx + (Math.random() - 0.5) * (k === 'teamheal' ? 40 : 14), y: by - 4 - Math.random() * 10, vx: 0, vy: -0.35, g: 0, life: 700, max: 700, col: '#8fd16a', s: 2, plus: true }); if (k === 'teamheal') F.rings.push({ x: bx, y: by, r0: 4, r1: 34, col: '#8fd16a', born: now, dur: 450 }); }
+    else if (k === 'shield' || k === 'teamshield') F.rings.push({ x: bx, y: by - 6, r0: 9, r1: k === 'teamshield' ? 30 : 11, col: '#f2c14e', born: now, dur: 600, hold: true });
+    else if (k === 'rally' || k === 'haste') { for (let i = 0; i < 12; i++) F.parts.push({ x: bx + (Math.random() - 0.5) * 16, y: by, vx: 0, vy: -0.6 - Math.random() * 0.6, g: 0, life: 500, max: 500, col: i % 2 ? '#ff7a2a' : '#ffd34d', s: 1 }); if (k === 'rally') F.rings.push({ x: bx, y: by, r0: 6, r1: 30, col: '#ff7a2a', born: now, dur: 400 }); }
+    else if (k === 'aoe' || k === 'aoestun' || k === 'spin' || k === 'drain') { F.rings.push({ x: bx, y: by - 2, r0: 3, r1: 26, col: '#ffffff', born: now, dur: 260 }); burst(F, bx, by - 4, col, 10, 1.2, 350); if (k === 'drain') burst(F, bx, by - 4, '#c03a5a', 8, 0.6, 400); }
+    else if (k === 'dash' || k === 'blink' || k === 'hook') { const dir = e.team === 0 ? 1 : -1; for (let i = 0; i < 10; i++) F.parts.push({ x: bx - dir * i * 2.5, y: by - 6 + (Math.random() - 0.5) * 8, vx: -dir * 0.3, vy: 0, g: 0, life: 260, max: 260, col: i % 3 ? col : '#ffffff', s: 2 }); }
+    else { F.rings.push({ x: bx, y: by - 8, r0: 1, r1: 9, col: '#fff4d8', born: now, dur: 200 }); burst(F, bx, by - 8, '#fff4d8', 6, 0.9, 250); }
+  }
   function consume(F, sim, colors, now) {
     const evs = sim.events.splice(0), snd = F.sfx && G.SFX ? G.SFX.play : () => {};
     for (const e of evs) {
@@ -256,7 +266,7 @@
         F.focus = { x: bx, until: now + (big ? 2400 : 1200) }; snd(big ? 'core' : 'tower');
         F.banners.push({ txt: big ? '코어 파괴' : e.kind === 'inner' ? '2차 포탑 파괴' : '1차 포탑 파괴', sub: sim.teams[e.team].spec.name, col: colors[e.team], born: now, dur: big ? 2600 : 1500 });
       } else if (e.k === 'skill') {
-        burst(F, bx, by - 6, colors[e.team], 6, 0.7, 300); snd('skill');
+        snd('skill'); skillFx(F, e, bx, by, colors[e.team], now);
       }
     }
   }
@@ -423,7 +433,15 @@
     F.parts = F.parts.filter(p => (p.life -= dtp) > 0);
     for (const p of F.parts) {
       p.x += p.vx * dtp / 16; p.y += p.vy * dtp / 16; p.vy += p.g * dtp / 16;
-      x.globalAlpha = Math.min(1, p.life / p.max * 1.5); x.fillStyle = p.col; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+      x.globalAlpha = Math.min(1, p.life / p.max * 1.5); x.fillStyle = p.col;
+      if (p.plus) { x.fillRect(Math.round(p.x) - 1, Math.round(p.y), 3, 1); x.fillRect(Math.round(p.x), Math.round(p.y) - 1, 1, 3); } else x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+    }
+    x.globalAlpha = 1;
+    F.rings = (F.rings || []).filter(r => now - r.born < r.dur);
+    for (const r of F.rings) {
+      const t = (now - r.born) / r.dur, rr = r.hold ? r.r1 : r.r0 + (r.r1 - r.r0) * t, n = Math.max(16, Math.round(rr * 4));
+      x.globalAlpha = r.hold ? 0.9 - t * 0.6 : 1 - t; x.fillStyle = r.col;
+      for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; x.fillRect(Math.round(r.x + Math.cos(an) * rr), Math.round(r.y + Math.sin(an) * rr * 0.7), 1, 1); }
     }
     x.globalAlpha = 1;
 
@@ -472,7 +490,6 @@
       if (placed.some(([px, py]) => Math.abs(px - nx) < 44 && Math.abs(py - ny) < 13)) continue;
       placed.push([nx, ny]); txt(u.player.name, nx + sx, ny + sy, u.team ? '#ffc9c2' : '#cfe0ff', 12);
     }
-    for (const f of sim.fx) if (f.kind === 'skill') txt(f.name, SX(f.x / PX) + sx, ((f.y + PAD) / PX - 30 - T0) * Z - (12 - f.ttl) * 1.5 + sy, '#fff4d8', 12);
     // 킬 알림 (오른쪽 위)
     F.kills = F.kills.filter(k => now - k.born < 4000);
     F.kills.forEach((k, i) => {
