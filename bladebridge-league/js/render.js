@@ -206,6 +206,7 @@
         burst(F, bx, by - 4, '#fff6d8', 3, 0.8, 220);
       } else if (e.k === 'kill') {
         burst(F, bx, by - 4, colors[1 - e.team], 18, 1.4, 700); burst(F, bx, by - 4, '#ffffff', 8, 1, 400);
+        F.ghosts = F.ghosts || []; F.ghosts.push({ id: e.victim, x: bx, y: by, flip: e.team === 0, born: now });
         F.shake = Math.max(F.shake, 4);
         F.kills.push({ e, born: now });
         if (F.kills.length > 5) F.kills.shift();
@@ -255,6 +256,31 @@
       x.fillStyle = 'rgba(120,110,150,0.06)';
       for (let k = -1; k < 2; k++) x.fillRect(Math.round(off + k * BW - 40), yy, 160, 2);
     }
+    // 횃불(난간 기둥 위)과 빛 웅덩이
+    const topY = Math.round((G.MAP.CY - G.MAP.HALF - 8 + PAD) / PX);
+    for (let tx = 46; tx < BW - 40; tx += 84) {
+      const fl = Math.floor(now / 90 + tx) % 3;
+      x.fillStyle = 'rgba(255,150,60,0.07)';
+      for (let r2 = 0; r2 < 3; r2++) { const rr = 10 + r2 * 6 + (fl === 1 ? 1 : 0); for (let dy = 0; dy < rr; dy += 2) for (let dx = -rr; dx <= rr; dx += 2) if (dx * dx + dy * dy * 3 < rr * rr && ((dx + dy) & 2)) x.fillRect(tx + dx, topY + 1 + dy, 1, 1); }
+      x.fillStyle = '#4a3a2a'; x.fillRect(tx, topY - 9, 2, 9);
+      x.fillStyle = '#ff7a2a'; x.fillRect(tx - (fl === 2 ? 1 : 0), topY - 12, 3, 3);
+      x.fillStyle = '#ffd34d'; x.fillRect(tx + (fl === 0 ? 1 : 0), topY - 13 + (fl === 1 ? 1 : 0), 1, 2);
+      x.fillStyle = 'rgba(255,240,200,0.9)'; x.fillRect(tx + 1, topY - 11, 1, 1);
+    }
+    // 진영 깃발 (광장)
+    for (let t = 0; t < 2; t++) {
+      const fx0 = t === 0 ? 62 : BW - 64, fy0 = topY + 6, col = colors[t];
+      x.fillStyle = '#3a2f26'; x.fillRect(fx0, fy0, 1, 22);
+      for (let i = 0; i < 10; i++) { const w = Math.round(Math.sin(now / 220 + i * 0.6) * 1.2); x.fillStyle = i % 4 === 3 ? shade(col, 0.7) : col; x.fillRect(fx0 + (t ? -1 - 7 : 1) + (t ? -w : w), fy0 + 1 + i, 7, 1); }
+      x.fillStyle = 'rgba(255,255,255,0.8)'; x.fillRect(fx0 + (t ? -5 : 4), fy0 + 4, 2, 2);
+    }
+    // 심연 불씨 (천천히 떠오름)
+    F.amb = F.amb || Array.from({ length: 26 }, (_, i) => ({ x: Math.random() * BW, y: Math.random() * BH, v: 0.05 + Math.random() * 0.12, c: i % 3 ? '#ff8a3a' : '#6fd3c8' }));
+    for (const e of F.amb) {
+      e.y -= e.v; if (e.y < 0) { e.y = BH; e.x = Math.random() * BW; }
+      const inBridge = e.y > topY - 2 && e.y < Math.round((G.MAP.CY + G.MAP.HALF + 8 + PAD) / PX) + 2; if (inBridge) continue;
+      x.fillStyle = e.c; x.globalAlpha = 0.35 + 0.35 * Math.sin(now / 300 + e.x); x.fillRect(Math.round(e.x + Math.sin(now / 900 + e.y) * 2), Math.round(e.y), 1, 1); x.globalAlpha = 1;
+    }
     // 구조물 (y 순)
     for (const s of F.structs) {
       const bx = s.x / PX, by = (s.y + PAD) / PX + 8;
@@ -292,7 +318,8 @@
       if (sprite) {
         const FW = 24, FH = 32, frames = Math.max(1, Math.floor(sprite.naturalWidth / FW));
         const fi = frames >= 6 ? (moving ? 2 + Math.floor(now / 110 + h.id) % 4 : Math.floor(now / 400 + h.id) % 2) : frames >= 2 ? Math.floor(now / 400 + h.id) % Math.min(2, frames) : 0;
-        const flip = h.team === 1, sxp = X - 12, syp = Y + 9 - FH;
+        const lunge = h.atkAt != null && sim.tick - h.atkAt <= 1 ? Math.sign((h.atkTx ?? X * PX) - h.x) * (h.range > 80 ? -1 : 3) : 0;
+        const flip = h.team === 1, sxp = X - 12 + lunge, syp = Y + 9 - FH - (frames < 6 && moving ? (Math.floor(now / 120 + h.id) % 2) : 0) + (frames < 2 && !moving && Math.floor(now / 500 + h.id) % 2 ? 0 : 0);
         x.save(); if (flip) { x.translate(X * 2, 0); x.scale(-1, 1); }
         // 팀색 발판 고리
         x.fillStyle = hexA(c, 0.8); x.fillRect(X - 7, Y + 8, 14, 1); x.fillRect(X - 9, Y + 9, 2, 1); x.fillRect(X + 7, Y + 9, 2, 1); x.fillRect(X - 7, Y + 10, 14, 1);
@@ -345,6 +372,21 @@
         x.fillStyle = `rgba(210,240,255,${a})`; for (let i = 0; i < 32; i++) { const an = i / 32 * Math.PI * 2; x.fillRect(Math.round(cx + Math.cos(an) * 10), Math.round(cy + Math.sin(an) * 10), 1, 1); }
       }
     }
+    // 쓰러지는 연출 (스프라이트가 옆으로 넘어지며 사라짐)
+    if (F.ghosts) {
+      F.ghosts = F.ghosts.filter(g => now - g.born < 700);
+      for (const g of F.ghosts) {
+        const im = G.unitImg(g.id); if (!im) continue;
+        const t = (now - g.born) / 700, X = Math.round(g.x), Y = Math.round(g.y);
+        x.save(); x.globalAlpha = 1 - t; x.translate(X, Y + 9); x.rotate((g.flip ? 1 : -1) * Math.min(1, t * 2.5) * Math.PI / 2); if (g.flip) x.scale(-1, 1);
+        x.drawImage(im, 0, 0, 24, 32, -12, -32, 24, 32); x.restore();
+      }
+      x.globalAlpha = 1;
+    }
+    if (opts.outro && opts.outro.good && !F.confetti) {
+      F.confetti = true; const cols = ['#f2c14e', '#ff7a2a', '#ffffff', colors[opts.outro.winner], '#8fd16a'];
+      for (let i = 0; i < 160; i++) F.parts.push({ x: Math.random() * BW, y: -Math.random() * 40, vx: (Math.random() - 0.5) * 0.6, vy: 0.3 + Math.random() * 0.6, g: 0.004, life: 2600 + Math.random() * 1200, max: 3600, col: cols[i % cols.length], s: Math.random() < 0.5 ? 2 : 1 });
+    }
     // 파티클
     const dtp = Math.min(50, now - (F.lastNow || now)); F.lastNow = now;
     F.parts = F.parts.filter(p => (p.life -= dtp) > 0);
@@ -370,7 +412,13 @@
       ctx.fillStyle = '#0b0a0c'; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) ctx.fillText(s, Math.round(X) + dx, Math.round(Y) + dy);
       ctx.fillStyle = col; ctx.fillText(s, Math.round(X), Math.round(Y));
     };
-    for (const { u, bx, by } of list) if (u.type === 'hero') txt(u.player.name, bx * PX + sx, by * PX + 34 + sy, u.team ? '#ffc9c2' : '#cfe0ff', 12);
+    const placed = [];
+    for (const { u, bx, by } of list.slice().sort((a, b) => b.by - a.by)) {
+      if (u.type !== 'hero' || opts.noNames) continue;
+      const nx = bx * PX, ny = by * PX + 34;
+      if (placed.some(([px, py]) => Math.abs(px - nx) < 44 && Math.abs(py - ny) < 13)) continue;
+      placed.push([nx, ny]); txt(u.player.name, nx + sx, ny + sy, u.team ? '#ffc9c2' : '#cfe0ff', 12);
+    }
     for (const f of sim.fx) if (f.kind === 'skill') txt(f.name, f.x + sx, f.y + PAD - 44 - (12 - f.ttl) * 1.5 + sy, '#fff4d8', 12);
     F.nums = F.nums.filter(n => now - n.born < 700);
     for (const n of F.nums) { const t = (now - n.born) / 700; ctx.globalAlpha = 1 - t * t; txt(String(n.v), n.x + sx, n.y + PAD - t * 22 + sy, n.col, n.big ? 24 : 12, true); }

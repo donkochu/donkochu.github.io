@@ -62,6 +62,14 @@
   const ovr = v => `<span class="ovr ${v >= 70 ? 'hi' : v >= 55 ? 'mid' : 'lo'}">${v}</span>`;
   const rankBadge = i => `<span class="rank r${i}">${i + 1}</span>`;
   const avatar = p => { const hid = G.topHeroes(p, 1)[0]?.[0]; return hid ? glyph(G.HERO_BY_ID[hid], 32) : ''; };
+  // 경기 MVP 카드: 전신 스프라이트 3배 + 기록
+  function mvpCard(p, res) {
+    const h = res.heroes.find(x => x.playerId === p.id); if (!h) return `<p>MVP: <b>${esc(p.name)}</b></p>`;
+    const def = G.HERO_BY_ID[h.heroId];
+    return `<div class="mvp"><div class="mvp-art"><img src="${G.UNIT_IMG_DIR || 'img/units/'}${def.id}.png" onerror="this.style.display='none'" alt=""></div>
+      <div><div class="mvp-tag">MVP</div><b style="font-size:24px">${esc(p.name)}</b><div class="dim">${def.name} · ${def.title || ''}</div>
+      <div style="margin-top:6px">${icon('sword')}${h.k}/${h.d}/${h.a} &nbsp; 피해 ${h.dmg.toLocaleString()} &nbsp; ${icon('coin')}${h.gold.toLocaleString()}</div></div></div>`;
+  }
   // 대진 포스터: 문장 + 이름 + 전적 + 주전들의 주력 영웅 얼굴
   function poster(a, b) {
     const side = t => {
@@ -155,7 +163,7 @@
       D.acc += Math.min(100, now - D.last) * G.TPS * 1.5 / 1000; D.last = now;
       while (D.acc >= 1 && !D.sim.ended) { D.sim.step(); D.acc -= 1; }
       if (D.sim.ended) { D.sim = newSim(); D.fx = G.newMatchFx(); }
-      if (cv) G.drawSim(cv.getContext('2d'), D.sim, SIDE_COLORS, { fx: D.fx, alpha: D.acc, now });
+      if (cv) G.drawSim(cv.getContext('2d'), D.sim, SIDE_COLORS, { fx: D.fx, alpha: D.acc, now, noNames: true });
       requestAnimationFrame(tick);
     };
     tick();
@@ -379,7 +387,7 @@
       const my = G.starters(app.st, D.opp), their = G.starters(app.st, D.me);
       const id = G.aiDraftAction(D.d, side, my, their, D.rng);
       const arr = D.d[kind === 'ban' ? 'bans' : 'picks'][side]; arr.push(id); D.d.step++;
-      D.lastLock = kind === 'pick' ? side + ':' + (arr.length - 1) : null;
+      D.lastLock = kind === 'pick' ? side + ':' + (arr.length - 1) : null; D.lastBan = kind === 'ban' ? side + ':' + (arr.length - 1) : null;
       render(); aiDraftTick();
     }, 550);
   }
@@ -387,7 +395,7 @@
     const D = app.draft, step = G.DRAFT_ORDER[D.d.step];
     if (!step || step[1] !== D.side || G.draftTaken(D.d).has(heroId)) return;
     const arr = D.d[step[0] === 'ban' ? 'bans' : 'picks'][D.side]; arr.push(heroId); D.d.step++;
-    D.lastLock = step[0] === 'pick' ? D.side + ':' + (arr.length - 1) : null;
+    D.lastLock = step[0] === 'pick' ? D.side + ':' + (arr.length - 1) : null; D.lastBan = step[0] === 'ban' ? D.side + ':' + (arr.length - 1) : null;
     render(); aiDraftTick();
   }
   function tooltipHtml() {
@@ -405,7 +413,7 @@
       const t = teams[s], picks = d.picks[s], bans = d.bans[s];
       const activePick = step && step[0] === 'pick' && step[1] === s ? picks.length : -1;
       return `<div class="side ${s ? 'red' : 'blue'}"><h3 style="color:${SIDE_COLORS[s]}">${esc(t.name)}${t === D.me ? ' <span class="tag">우리</span>' : ''}</h3>
-        <div class="bans">${[0, 1].map(i => `<div class="ban">${bans[i] ? glyph(G.HERO_BY_ID[bans[i]], 32) : ''}</div>`).join('')}</div>
+        <div class="bans">${[0, 1].map(i => `<div class="ban ${bans[i] && D.lastBan === s + ':' + i ? 'stamped' : ''}">${bans[i] ? glyph(G.HERO_BY_ID[bans[i]], 32) : ''}</div>`).join('')}</div>
         ${[0, 1, 2, 3, 4].map(i => { const h = picks[i] && G.HERO_BY_ID[picks[i]]; return `<div class="slot ${i === activePick ? 'active' : ''} ${h && D.lastLock === s + ':' + i ? 'locked' : ''}">${h ? glyph(h, 40) + `<div><b>${h.name}</b><div class="dim" style="font-size:12px">${roleLabel(h.role)}</div></div>` : '<span class="dim">픽 ' + (i + 1) + '</span>'}</div>`; }).join('')}
       </div>`;
     };
@@ -546,7 +554,7 @@
     const mvp = rec.mvp ? app.st.players[rec.mvp] : null;
     document.getElementById('mResult').innerHTML = `<div class="result flash ${won ? 'win' : 'lose'}">
       <h2 style="color:${won ? 'var(--gold)' : '#ff8a7d'}">${won ? '승리' : '패배'} <span class="dim" style="font-size:12px">${res.reason} · ${rec.minutes}분</span></h2>
-      ${mvp ? `<p>MVP: <b>${esc(mvp.name)}</b></p>` : ''}
+      ${mvp ? mvpCard(mvp, res) : ''}
       <p class="dim">다른 경기: ${others.map(r => `${esc(G.team(app.st, r.winner).name)} 승`).join(', ') || '없음'}</p>
       <button class="primary" data-act="toHome">계속</button>${statsTable(res, M.sa, M.sb)}</div>`;
     drawMatch(true);

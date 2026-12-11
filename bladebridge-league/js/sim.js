@@ -275,6 +275,7 @@
       const isHero = u.type === 'hero';
       const as = isHero ? u.as / (u.buffAs || 1) : u.as;
       u.atkT = Math.max(3, Math.round(as));
+      u.atkAt = this.tick; u.atkTx = tgt.x; // 연출용
       let a = u.atk * (isHero ? u.buffAtk : 1);
       if (u.type === 'struct') {
         if (tgt.type === 'hero') { a *= 1 + 0.3 * u.stack; u.stack = Math.min(u.stack + 1, 5); } else { a *= 0.75; u.stack = 0; }

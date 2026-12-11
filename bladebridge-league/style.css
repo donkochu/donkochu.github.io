@@ -162,3 +162,11 @@ h3 .role { font-size: 12px; }
 .resrow { margin-bottom: 4px; padding: 4px 8px; background: var(--bg2); clip-path: var(--cut); }
 .score-chip { background: var(--panel3); padding: 0 8px; font-weight: 700; box-shadow: inset 0 0 0 2px var(--ink); }
 td .glyph { vertical-align: middle; }
+.bans .ban.stamped { animation: stamp 0.3s steps(3) 1; }
+@keyframes stamp { 0% { transform: scale(1.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.mvp { display: flex; gap: 14px; align-items: center; margin: 8px 0 12px; padding: 10px 12px; background: var(--bg2); clip-path: var(--cut); }
+.mvp-art { width: 72px; height: 96px; display: grid; place-items: end center; background: radial-gradient(circle at 50% 70%, rgba(242,193,78,0.25), transparent 65%); }
+.mvp-art img { width: 72px; height: 96px; image-rendering: pixelated; }
+.mvp-tag { display: inline-block; background: var(--gold); color: #2a1a00; font-weight: 700; padding: 0 6px; margin-bottom: 4px; box-shadow: inset 0 0 0 2px var(--ink); }
+.heroes-row .hc > span { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+td button { padding: 3px 8px 5px; }
