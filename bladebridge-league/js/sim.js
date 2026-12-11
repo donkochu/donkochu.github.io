@@ -69,7 +69,7 @@
         st: { k: 0, d: 0, a: 0, dmg: 0, heal: 0, gold: 0 },
       });
       u.homeY = MAP.CY + (slot - 2) * 24;
-      if (tr.includes('swift')) u.spd *= 1.06;
+      if (tr.includes('swift')) u.spd *= 1.03;
       if (tr.includes('shotcaller') && !this.teams[t].caller) this.teams[t].caller = u;
       return u;
     }
@@ -142,7 +142,7 @@
       if (tr.includes('earlygame') && this.tick < 4800) m *= 1.1;
       if (tr.includes('lategame') && this.tick >= 6000) m *= 1.1;
       if (tr.includes('slowstart') && this.tick < 3000) m *= 0.9;
-      if (tr.includes('charger')) m *= 1.06;
+      if (tr.includes('charger')) m *= 1.08;
       return m;
     }
     hasTrait(u, k) { return !!(u && u.type === 'hero' && u.player.traits && u.player.traits.includes(k)); }
@@ -170,7 +170,7 @@
       if (!dst.alive || dst.dead) return;
       if (dst.type === 'struct' && !this.vulnerable(dst)) return;
       if (src && src.type === 'hero') amount *= this.traitMul(src, dst);
-      if (this.hasTrait(dst, 'sturdy')) amount *= 0.92;
+      if (this.hasTrait(dst, 'sturdy')) amount *= 0.95;
       let dmg = amount * 100 / (100 + dst.armor);
       if (dst.shield > 0) { const a = Math.min(dst.shield, dmg); dst.shield -= a; dmg -= a; }
       dst.hp -= dmg;
@@ -186,7 +186,7 @@
 
     heal(src, dst, amount) {
       if (dst.dead || !dst.alive) return;
-      if (this.hasTrait(src, 'healer')) amount *= 1.15;
+      if (this.hasTrait(src, 'healer')) amount *= 1.25;
       const a = Math.min(amount, dst.maxHp - dst.hp);
       dst.hp += a; if (src && src.st) src.st.heal += a;
     }
@@ -225,8 +225,8 @@
         this.fx.push({ kind: 'death', x: dst.x, y: dst.y, ttl: 20, team: dst.team });
       } else if (dst.type === 'minion') {
         dst.alive = false;
-        if (src && src.type === 'hero') this.giveGold(src, this.hasTrait(src, 'farmer') ? 29 : 22);
-        for (const h of this.heroes) if (!h.dead && h.team !== dst.team && dist(h, dst) < 320) this.giveGold(h, this.hasTrait(h, 'farmer') ? 10 : 8);
+        if (src && src.type === 'hero') this.giveGold(src, this.hasTrait(src, 'farmer') ? 33 : 22);
+        for (const h of this.heroes) if (!h.dead && h.team !== dst.team && dist(h, dst) < 320) this.giveGold(h, this.hasTrait(h, 'farmer') ? 12 : 8);
       } else {
         dst.alive = false;
         const kt = 1 - dst.team;
@@ -357,7 +357,7 @@
       const pct = h.hp / h.maxHp;
       const nearEnemyHero = this.heroes.some(e => !e.dead && e.team !== h.team && dist(e, h) < 300);
       const retreatAt = 0.16 + p.sense * 0.0018 + tac.retreat + (h.role.front ? -0.04 : 0) + (p.traits && p.traits.includes('survivor') ? 0.06 : 0)
-        - (p.traits && p.traits.includes('greedy') ? 0.07 : 0) - (p.traits && p.traits.includes('charger') ? 0.04 : 0);
+        - (p.traits && p.traits.includes('greedy') ? 0.04 : 0) - (p.traits && p.traits.includes('charger') ? 0.03 : 0);
 
       if (!h.retreating && pct < retreatAt && (nearEnemyHero || !this.safeAt(h.team, h.x, h.y))) h.retreating = true;
       if (h.retreating && pct > 0.85) h.retreating = false;
@@ -554,13 +554,13 @@
         case 'shield': {
           const c = allies.filter(a => dist(a, h) <= sk.range && a.hp / a.maxHp < 0.75 && foes.some(e => dist(e, a) < 250));
           if (!c.length) return false;
-          const t = lowest(c); t.shield = sk.shield * power * (this.hasTrait(h, 'healer') ? 1.15 : 1); t.shieldT = sk.dur;
+          const t = lowest(c); t.shield = sk.shield * power * (this.hasTrait(h, 'healer') ? 1.25 : 1); t.shieldT = sk.dur;
           this.fx.push({ kind: 'shieldfx', x: t.x, y: t.y, ttl: 12 });
           return done();
         }
         case 'teamshield': {
           if (within(foes, h, 260).length < minAoe) return false;
-          for (const a of within(allies, h, sk.radius)) { a.shield = sk.shield * power * (this.hasTrait(h, 'healer') ? 1.15 : 1); a.shieldT = sk.dur; }
+          for (const a of within(allies, h, sk.radius)) { a.shield = sk.shield * power * (this.hasTrait(h, 'healer') ? 1.25 : 1); a.shieldT = sk.dur; }
           this.fx.push({ kind: 'ring', x: h.x, y: h.y, r: sk.radius, ttl: 12, team: h.team, ally: true });
           return done();
         }

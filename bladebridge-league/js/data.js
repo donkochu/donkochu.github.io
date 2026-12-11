@@ -29,36 +29,36 @@
   // ---- 영웅 30명 (전부 오리지널) ----
   // skill.kind: stun, aoestun, aoe, nuke, execute, siphon, dash, blink, spin, drain, heal, teamheal, shield, teamshield, rally, haste, hook
   G.HEROES = [
-    { id: 'ironward',  name: '철갑수호자', glyph: '철', role: 'TANK',     skill: { kind: 'stun',       name: '방패 강타',   cd: 90,  dmg: 90,  stun: 14, range: 70 } },
-    { id: 'boulder',   name: '바위주먹',   glyph: '바', role: 'TANK',     skill: { kind: 'aoestun',    name: '지면 붕괴',   cd: 120, dmg: 70,  stun: 12, radius: 70, range: 60 } },
-    { id: 'frostwall', name: '서리방벽',   glyph: '서', role: 'TANK',     skill: { kind: 'teamshield', name: '얼음 장막',   cd: 130, shield: 180, radius: 150, dur: 40 } },
-    { id: 'redaxe',    name: '붉은도끼',   glyph: '붉', role: 'FIGHTER',  skill: { kind: 'spin',       name: '회오리 도끼', cd: 80,  dmg: 120, radius: 70 } },
-    { id: 'twinblade', name: '쌍칼낭인',   glyph: '쌍', role: 'FIGHTER',  skill: { kind: 'dash',       name: '질풍 베기',   cd: 75,  dmg: 170, range: 230 } },
-    { id: 'lancer',    name: '돌격창기사', glyph: '창', role: 'FIGHTER',  skill: { kind: 'dash',       name: '돌격',       cd: 110, dmg: 90,  stun: 10, range: 260 } },
-    { id: 'monk',      name: '대지수도승', glyph: '수', role: 'FIGHTER',  skill: { kind: 'drain',      name: '기공 파동',   cd: 100, dmg: 90,  heal: 130, radius: 90 } },
-    { id: 'shade',     name: '그림자',     glyph: '그', role: 'ASSASSIN', skill: { kind: 'blink',      name: '암영 습격',   cd: 90,  dmg: 260, range: 320 } },
-    { id: 'viper',     name: '독니',       glyph: '독', role: 'ASSASSIN', skill: { kind: 'nuke',       name: '맹독 비수',   cd: 70,  dmg: 160, range: 120 } },
-    { id: 'gale',      name: '바람검객',   glyph: '람', role: 'ASSASSIN', skill: { kind: 'dash',       name: '칼바람 일섬', cd: 80,  dmg: 150, range: 250 } },
-    { id: 'hawkeye',   name: '매의눈',     glyph: '매', role: 'MARKSMAN', skill: { kind: 'nuke',       name: '저격',       cd: 110, dmg: 230, range: 320 } },
-    { id: 'repeater',  name: '연발석궁',   glyph: '연', role: 'MARKSMAN', skill: { kind: 'haste',      name: '속사',       cd: 120, mult: 2.1, dur: 40 } },
-    { id: 'arrowrain', name: '화살비',     glyph: '화', role: 'MARKSMAN', skill: { kind: 'aoe',        name: '화살 폭우',   cd: 100, dmg: 105, radius: 80, range: 260 } },
-    { id: 'pyro',      name: '불꽃술사',   glyph: '불', role: 'MAGE',     skill: { kind: 'aoe',        name: '화염구',     cd: 75,  dmg: 140, radius: 70, range: 230 } },
-    { id: 'storm',     name: '번개술사',   glyph: '번', role: 'MAGE',     skill: { kind: 'stun',       name: '낙뢰',       cd: 90,  dmg: 170, stun: 10, range: 240 } },
-    { id: 'frostwitch',name: '얼음마녀',   glyph: '얼', role: 'MAGE',     skill: { kind: 'aoestun',    name: '빙결',       cd: 130, dmg: 110, stun: 14, radius: 75, range: 220 } },
-    { id: 'starlight', name: '별빛치유사', glyph: '별', role: 'SUPPORT',  skill: { kind: 'heal',       name: '별빛 치유',   cd: 70,  heal: 320, range: 230 } },
-    { id: 'drummer',   name: '전쟁북',     glyph: '북', role: 'SUPPORT',  skill: { kind: 'rally',      name: '진격의 북',   cd: 120, mult: 1.5, radius: 220, dur: 60 } },
-    { id: 'spirit',    name: '수호정령',   glyph: '정', role: 'SUPPORT',  skill: { kind: 'shield',     name: '정령의 가호', cd: 60,  shield: 260, dur: 40, range: 240 } },
-    { id: 'chainer',   name: '사슬술사',   glyph: '사', role: 'SUPPORT',  skill: { kind: 'hook',       name: '쇠사슬',     cd: 160, dmg: 40,  stun: 6, range: 280 } },
-    { id: 'turtle',    name: '거북요새',   glyph: '거', role: 'TANK',     skill: { kind: 'spin',       name: '등껍질 충격', cd: 110, dmg: 60,  stun: 10, radius: 80 } },
-    { id: 'steelbear', name: '강철곰',     glyph: '곰', role: 'TANK',     skill: { kind: 'drain',      name: '포효',       cd: 100, dmg: 60,  heal: 200, radius: 85 } },
-    { id: 'berserker', name: '광전사',     glyph: '광', role: 'FIGHTER',  skill: { kind: 'haste',      name: '광폭화',     cd: 100, mult: 2.0, dur: 45, heal: 180 } },
-    { id: 'moonshade', name: '달그림자',   glyph: '달', role: 'ASSASSIN', skill: { kind: 'execute',    name: '월식 처형',   cd: 90,  dmg: 90,  exec: 0.35, range: 110 } },
-    { id: 'jester',    name: '가면광대',   glyph: '가', role: 'ASSASSIN', skill: { kind: 'blink',      name: '깜짝 상자',   cd: 95,  dmg: 170, range: 280 } },
-    { id: 'gunner',    name: '포병',       glyph: '포', role: 'MARKSMAN', skill: { kind: 'aoe',        name: '포격',       cd: 120, dmg: 125, radius: 60, range: 340 } },
-    { id: 'hunter',    name: '사냥꾼',     glyph: '냥', role: 'MARKSMAN', skill: { kind: 'execute',    name: '마무리 사격', cd: 80,  dmg: 80,  exec: 0.2, range: 260 } },
-    { id: 'sandmage',  name: '모래술사',   glyph: '모', role: 'MAGE',     skill: { kind: 'aoestun',    name: '모래 폭풍',   cd: 120, dmg: 90,  stun: 12, radius: 85, range: 230 } },
-    { id: 'soulmage',  name: '혼령술사',   glyph: '혼', role: 'MAGE',     skill: { kind: 'siphon',     name: '영혼 흡수',   cd: 80,  dmg: 185, heal: 0.6, range: 220 } },
-    { id: 'blossom',   name: '꽃의무녀',   glyph: '꽃', role: 'SUPPORT',  skill: { kind: 'teamheal',   name: '꽃비',       cd: 120, heal: 180, radius: 170 } },
+    { id: 'ironward',  name: '무겸', title: '철갑수호자', glyph: '무', role: 'TANK',     skill: { kind: 'stun',       name: '방패 강타',   cd: 90,  dmg: 90,  stun: 14, range: 70 } },
+    { id: 'boulder',   name: '바우', title: '바위주먹', glyph: '바', role: 'TANK',     skill: { kind: 'aoestun',    name: '지면 붕괴',   cd: 120, dmg: 70,  stun: 12, radius: 70, range: 60 } },
+    { id: 'frostwall', name: '설하', title: '서리방벽', glyph: '설', role: 'TANK',     skill: { kind: 'teamshield', name: '얼음 장막',   cd: 130, shield: 180, radius: 150, dur: 40 } },
+    { id: 'redaxe',    name: '홍도', title: '붉은도끼', glyph: '홍', role: 'FIGHTER',  skill: { kind: 'spin',       name: '회오리 도끼', cd: 80,  dmg: 120, radius: 70 } },
+    { id: 'twinblade', name: '쌍월', title: '쌍칼낭인', glyph: '쌍', role: 'FIGHTER',  skill: { kind: 'dash',       name: '질풍 베기',   cd: 75,  dmg: 170, range: 230 } },
+    { id: 'lancer',    name: '창곤', title: '돌격창기사', glyph: '창', role: 'FIGHTER',  skill: { kind: 'dash',       name: '돌격',       cd: 110, dmg: 90,  stun: 10, range: 260 } },
+    { id: 'monk',      name: '혜각', title: '대지수도승', glyph: '혜', role: 'FIGHTER',  skill: { kind: 'drain',      name: '기공 파동',   cd: 100, dmg: 90,  heal: 130, radius: 90 } },
+    { id: 'shade',     name: '묵영', title: '그림자', glyph: '묵', role: 'ASSASSIN', skill: { kind: 'blink',      name: '암영 습격',   cd: 90,  dmg: 260, range: 320 } },
+    { id: 'viper',     name: '독고', title: '독니', glyph: '독', role: 'ASSASSIN', skill: { kind: 'nuke',       name: '맹독 비수',   cd: 70,  dmg: 160, range: 120 } },
+    { id: 'gale',      name: '풍랑', title: '바람검객', glyph: '풍', role: 'ASSASSIN', skill: { kind: 'dash',       name: '칼바람 일섬', cd: 80,  dmg: 150, range: 250 } },
+    { id: 'hawkeye',   name: '해동', title: '매의눈', glyph: '해', role: 'MARKSMAN', skill: { kind: 'nuke',       name: '저격',       cd: 110, dmg: 230, range: 320 } },
+    { id: 'repeater',  name: '연노', title: '연발석궁', glyph: '연', role: 'MARKSMAN', skill: { kind: 'haste',      name: '속사',       cd: 120, mult: 2.1, dur: 40 } },
+    { id: 'arrowrain', name: '우전', title: '화살비', glyph: '우', role: 'MARKSMAN', skill: { kind: 'aoe',        name: '화살 폭우',   cd: 100, dmg: 105, radius: 80, range: 260 } },
+    { id: 'pyro',      name: '화린', title: '불꽃술사', glyph: '화', role: 'MAGE',     skill: { kind: 'aoe',        name: '화염구',     cd: 75,  dmg: 140, radius: 70, range: 230 } },
+    { id: 'storm',     name: '뇌진', title: '번개술사', glyph: '뇌', role: 'MAGE',     skill: { kind: 'stun',       name: '낙뢰',       cd: 90,  dmg: 170, stun: 10, range: 240 } },
+    { id: 'frostwitch',name: '빙희', title: '얼음마녀', glyph: '빙', role: 'MAGE',     skill: { kind: 'aoestun',    name: '빙결',       cd: 130, dmg: 110, stun: 14, radius: 75, range: 220 } },
+    { id: 'starlight', name: '별하', title: '별빛치유사', glyph: '별', role: 'SUPPORT',  skill: { kind: 'heal',       name: '별빛 치유',   cd: 70,  heal: 320, range: 230 } },
+    { id: 'drummer',   name: '북채', title: '전쟁북', glyph: '북', role: 'SUPPORT',  skill: { kind: 'rally',      name: '진격의 북',   cd: 120, mult: 1.5, radius: 220, dur: 60 } },
+    { id: 'spirit',    name: '누리', title: '수호정령', glyph: '누', role: 'SUPPORT',  skill: { kind: 'shield',     name: '정령의 가호', cd: 60,  shield: 260, dur: 40, range: 240 } },
+    { id: 'chainer',   name: '철쇄', title: '사슬술사', glyph: '철', role: 'SUPPORT',  skill: { kind: 'hook',       name: '쇠사슬',     cd: 160, dmg: 40,  stun: 6, range: 280 } },
+    { id: 'turtle',    name: '거암', title: '거북요새', glyph: '거', role: 'TANK',     skill: { kind: 'spin',       name: '등껍질 충격', cd: 110, dmg: 60,  stun: 10, radius: 80 } },
+    { id: 'steelbear', name: '곰쇠', title: '강철곰', glyph: '곰', role: 'TANK',     skill: { kind: 'drain',      name: '포효',       cd: 100, dmg: 60,  heal: 200, radius: 85 } },
+    { id: 'berserker', name: '광혈', title: '광전사', glyph: '광', role: 'FIGHTER',  skill: { kind: 'haste',      name: '광폭화',     cd: 100, mult: 2.0, dur: 45, heal: 180 } },
+    { id: 'moonshade', name: '월영', title: '달그림자', glyph: '월', role: 'ASSASSIN', skill: { kind: 'execute',    name: '월식 처형',   cd: 90,  dmg: 90,  exec: 0.35, range: 110 } },
+    { id: 'jester',    name: '깨비', title: '가면광대', glyph: '깨', role: 'ASSASSIN', skill: { kind: 'blink',      name: '깜짝 상자',   cd: 95,  dmg: 170, range: 280 } },
+    { id: 'gunner',    name: '천둥', title: '포병', glyph: '천', role: 'MARKSMAN', skill: { kind: 'aoe',        name: '포격',       cd: 120, dmg: 125, radius: 60, range: 340 } },
+    { id: 'hunter',    name: '산이', title: '사냥꾼', glyph: '산', role: 'MARKSMAN', skill: { kind: 'execute',    name: '마무리 사격', cd: 80,  dmg: 80,  exec: 0.2, range: 260 } },
+    { id: 'sandmage',  name: '황진', title: '모래술사', glyph: '황', role: 'MAGE',     skill: { kind: 'aoestun',    name: '모래 폭풍',   cd: 120, dmg: 90,  stun: 12, radius: 85, range: 230 } },
+    { id: 'soulmage',  name: '귀령', title: '혼령술사', glyph: '귀', role: 'MAGE',     skill: { kind: 'siphon',     name: '영혼 흡수',   cd: 80,  dmg: 185, heal: 0.6, range: 220 } },
+    { id: 'blossom',   name: '다솜', title: '꽃의무녀', glyph: '다', role: 'SUPPORT',  skill: { kind: 'teamheal',   name: '꽃비',       cd: 120, heal: 180, radius: 170 } },
   ];
   G.HERO_BY_ID = {};
   G.HEROES.forEach(h => (G.HERO_BY_ID[h.id] = h));
@@ -83,11 +83,11 @@
     earlygame:  { cat: '전투', label: '초반 강자', desc: '경기 시작 8분까지 피해 +10%' },
     lategame:   { cat: '전투', label: '후반 캐리', desc: '경기 10분 이후 피해 +10%' },
     comeback:   { cat: '전투', label: '역전의 명수', desc: '팀 킬이 3 이상 뒤질 때 피해 +10%' },
-    sturdy:     { cat: '전투', label: '맷집',     desc: '받는 피해 -8%' },
-    healer:     { cat: '전투', label: '치유 손길', desc: '주는 회복·보호막 +15%' },
-    swift:      { cat: '전투', label: '날쌘 발',   desc: '이동 속도 +6%' },
-    charger:    { cat: '전투', label: '돌격대장', desc: '피해 +6%, 대신 후퇴를 늦게 해 위험을 감수' },
-    farmer:     { cat: '전투', label: '파밍 장인', desc: '미니언 처치 골드 +30%' },
+    sturdy:     { cat: '전투', label: '맷집',     desc: '받는 피해 -5%' },
+    healer:     { cat: '전투', label: '치유 손길', desc: '주는 회복·보호막 +25%' },
+    swift:      { cat: '전투', label: '날쌘 발',   desc: '이동 속도 +3%' },
+    charger:    { cat: '전투', label: '돌격대장', desc: '피해 +8%, 대신 후퇴를 늦게 해 위험을 감수' },
+    farmer:     { cat: '전투', label: '파밍 장인', desc: '미니언 처치 골드 +50%' },
     // 판단·팀
     survivor:   { cat: '판단', label: '생존왕',   desc: '조금 더 일찍 후퇴해 덜 죽음' },
     shotcaller: { cat: '판단', label: '오더',     desc: '살아 있는 동안 팀 전체 피해 +4%' },
@@ -112,26 +112,40 @@
   };
 
   // ---- 이름 생성 ----
-  const NICK_A = ['검은', '하얀', '푸른', '붉은', '작은', '조용한', '빠른', '늙은', '젊은', '미친', '차가운', '뜨거운', '졸린', '배고픈', '용감한', '수상한'];
-  const NICK_B = ['늑대', '여우', '참새', '곰', '고래', '번개', '안개', '바람', '달빛', '모래', '돌멩이', '고양이', '수달', '까치', '호랑이', '두더지', '해달', '부엉이'];
-  const LATIN = ['Zest', 'Rook', 'Nova', 'Kite', 'Mako', 'Puff', 'Ivy', 'Dusk', 'Fizz', 'Haze', 'Jolt', 'Lumo', 'Mint', 'Orca', 'Pico', 'Quill', 'Rusk', 'Sora', 'Tide', 'Umbra', 'Vex', 'Wisp', 'Yuzu', 'Zephy', 'Bolt', 'Cobi', 'Doro', 'Echo'];
+  // 프로게이머 닉네임처럼 짧은 영문 핸들 위주, 가끔 한글 별명
+  const SYL = ['ka', 'ro', 'mi', 'zu', 'te', 'do', 'ri', 'na', 'vo', 'shi', 'ku', 'ye', 'lo', 'pa', 'ze', 'gu', 'ha', 'ji', 'bo', 'le', 'ma', 'si', 'ra', 'du', 'ne', 'ky', 'ta', 'po', 'chi', 'wo'];
+  const END = ['', '', '', 'n', 'x', 'k', 's', 'r', 'y', 'm', 'l'];
+  const KOR = ['새우깡', '눈사람', '라면왕', '감자', '형광펜', '오징어', '두부', '찹쌀떡', '고등어', '호빵', '양말', '꿀벌', '물개', '곶감', '참치캔', '미역'];
+  const cap = w => w[0].toUpperCase() + w.slice(1);
   G.makeNick = function (rng, used) {
-    for (let i = 0; i < 50; i++) {
+    const pick = a => a[Math.floor(rng() * a.length)];
+    for (let i = 0; i < 80; i++) {
+      const r = rng();
       let n;
-      if (rng() < 0.55) n = LATIN[Math.floor(rng() * LATIN.length)] + (rng() < 0.3 ? Math.floor(rng() * 99) : '');
-      else n = NICK_A[Math.floor(rng() * NICK_A.length)] + NICK_B[Math.floor(rng() * NICK_B.length)];
+      if (r < 0.12) n = pick(KOR);
+      else {
+        let w = pick(SYL) + (rng() < 0.55 ? pick(SYL) : '') + pick(END);
+        if (w.length < 3) w += pick(SYL);
+        if (rng() < 0.12) w = w.toLowerCase();
+        else if (rng() < 0.06) w = w.toUpperCase();
+        else w = cap(w);
+        if (rng() < 0.08) w += pick(['7', '99', '0', '1']);
+        n = w;
+      }
       if (!used.has(n)) { used.add(n); return n; }
     }
     return 'Player' + Math.floor(rng() * 9999);
   };
-  const CITY = ['서울', '부산', '인천', '대구', '광주', '대전', '수원', '제주', '울산', '청주'];
-  const MASCOT = ['썬더', '드래곤즈', '팔콘스', '타이탄즈', '울브스', '피닉스', '스톰', '나이츠', '레이븐스', '코멧츠'];
+  // 가상의 후원사 + 팀 이름 (실제 기업·구단과 무관)
+  const CITY = ['새벽우유', '동남해운', '청솔식품', '미리내제과', '고래방앗간', '백두정밀', '산들은행', '용궁PC방', '두꺼비보험', '한밭철강', '노을택배', '솔개항공'];
+  const MASCOT = ['게이밍', 'e스포츠', '레드윙', '블랙독', '불나방', 'RX', '팔팔', '번개', '까치', 'NOVA', '해적단', '독수리'];
   G.makeTeamName = function (rng, used) {
     for (let i = 0; i < 50; i++) {
-      const n = CITY[Math.floor(rng() * CITY.length)] + ' ' + MASCOT[Math.floor(rng() * MASCOT.length)];
-      if (!used.has(n)) { used.add(n); return n; }
+      const c = CITY[Math.floor(rng() * CITY.length)];
+      const n = c + ' ' + MASCOT[Math.floor(rng() * MASCOT.length)];
+      if (![...used].some(u => u.startsWith(c + ' '))) { used.add(n); return n; }
     }
     return '무명 구단';
   };
-  G.TEAM_COLORS = ['#4aa3ff', '#ff5d5d', '#ffc23d', '#58d68d', '#c084fc', '#ff8fd1', '#4de0d0', '#ff9f43'];
+  G.TEAM_COLORS = ['#3f86ff', '#ff4a3d', '#f2c14e', '#7fc97f', '#b38cf0', '#ff8fb8', '#4fd1c5', '#ff9a3c'];
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

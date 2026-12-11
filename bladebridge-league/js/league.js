@@ -81,7 +81,7 @@
     }
     for (let i = 0; i < 16; i++) { const p = makePlayer(rng, usedN, ri(rng, 38, 62)); st.players[p.id] = p; }
     st.schedule = roundRobin(st.teams.map(t => t.id));
-    st.news.push({ week: 0, text: `시즌 ${st.season} 개막. ${st.teams.length}개 구단, 총 ${st.schedule.length}주 일정.` });
+    st.news.push({ week: 0, text: `시즌 ${st.season} 개막 · ${st.teams.length}개 구단 · ${st.schedule.length}주` });
     return st;
   };
 
@@ -329,7 +329,7 @@
     const rng = G.weekRng(st, 'rookies'); const used = new Set(Object.values(st.players).map(p => p.name));
     for (let i = 0; i < 8; i++) { const p = makePlayer(rng, used, ri(rng, 36, 58)); p.age = ri(rng, 17, 19); p.potential = Math.min(99, p.potential + 10); st.players[p.id] = p; }
     st.schedule = roundRobin(st.teams.map(t => t.id).sort(() => rng() - 0.5));
-    st.news.push({ week: 0, text: `시즌 ${st.season} 개막. 신인 8명이 자유계약 시장에 나왔습니다.` });
+    st.news.push({ week: 0, text: `시즌 ${st.season} 개막 · 신인 8명 FA 시장 등장` });
     st.news.push({ week: 0, text: patchNotes.length ? `밸런스 패치: ${patchNotes.join(', ')}` : '밸런스 패치: 변경 없음' });
   };
 

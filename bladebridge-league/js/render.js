@@ -1,6 +1,6 @@
 // 캔버스 렌더러: Sim 상태를 그린다 (Sim 로직과 분리)
 (function (G) {
-  const ROLE_COLOR = { TANK: '#7f8fa6', FIGHTER: '#e1a95f', ASSASSIN: '#9b59b6', MARKSMAN: '#27ae60', MAGE: '#3498db', SUPPORT: '#f5d76e' };
+  const ROLE_COLOR = { TANK: '#8d9097', FIGHTER: '#d2884a', ASSASSIN: '#a873b3', MARKSMAN: '#8fb85a', MAGE: '#5a8ed6', SUPPORT: '#e2c66a' };
   G.ROLE_COLOR = ROLE_COLOR;
 
   // 영웅 초상화: img/heroes/<id>.webp. 없거나 로딩 실패면 글자 토큰으로 대체
@@ -25,10 +25,10 @@
     ctx.translate(0, PAD);
     // 배경: 얼어붙은 협곡 다리 느낌의 단일 라인
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#141b2b'); bg.addColorStop(1, '#0d1220');
+    bg.addColorStop(0, '#1a1815'); bg.addColorStop(1, '#0e0d0b');
     ctx.fillStyle = bg; ctx.fillRect(0, -PAD, W, H + PAD * 2);
-    ctx.fillStyle = '#26324a'; ctx.fillRect(0, CY - HALF - 14, W, HALF * 2 + 28);
-    ctx.fillStyle = '#2e3c58'; ctx.fillRect(0, CY - HALF - 4, W, HALF * 2 + 8);
+    ctx.fillStyle = '#2a2621'; ctx.fillRect(0, CY - HALF - 14, W, HALF * 2 + 28);
+    ctx.fillStyle = '#37322a'; ctx.fillRect(0, CY - HALF - 4, W, HALF * 2 + 8);
     ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
     for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, CY - HALF - 4); ctx.lineTo(x + 20, CY + HALF + 4); ctx.stroke(); }
     // 우물 영역
