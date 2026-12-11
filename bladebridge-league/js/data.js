@@ -1,0 +1,137 @@
+// 오리지널 게임 데이터: 영웅, 역할, 전술, 이름 생성
+(function (G) {
+  // ---- 결정론적 난수 ----
+  G.makeRng = function (seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  G.hashStr = function (s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return h >>> 0;
+  };
+
+  // ---- 역할 기본 능력치 (as = 공격 간격 틱, spd = 틱당 이동) ----
+  G.ROLES = {
+    TANK:     { label: '탱커',   hp: 1550, atk: 46, range: 42,  as: 12, armor: 45, spd: 3.3, front: true },
+    FIGHTER:  { label: '전사',   hp: 1200, atk: 62, range: 45,  as: 10, armor: 28, spd: 3.6, front: true },
+    ASSASSIN: { label: '암살자', hp: 980,  atk: 76, range: 40,  as: 9,  armor: 22, spd: 4.1, front: true },
+    MARKSMAN: { label: '사수',   hp: 780,  atk: 66, range: 165, as: 10, armor: 12, spd: 3.4, front: false },
+    MAGE:     { label: '마법사', hp: 760,  atk: 48, range: 150, as: 13, armor: 12, spd: 3.4, front: false },
+    SUPPORT:  { label: '서포터', hp: 900,  atk: 34, range: 140, as: 13, armor: 18, spd: 3.4, front: false },
+  };
+
+  // ---- 영웅 30명 (전부 오리지널) ----
+  // skill.kind: stun, aoestun, aoe, nuke, execute, siphon, dash, blink, spin, drain, heal, teamheal, shield, teamshield, rally, haste, hook
+  G.HEROES = [
+    { id: 'ironward',  name: '철갑수호자', glyph: '철', role: 'TANK',     skill: { kind: 'stun',       name: '방패 강타',   cd: 90,  dmg: 90,  stun: 14, range: 70 } },
+    { id: 'boulder',   name: '바위주먹',   glyph: '바', role: 'TANK',     skill: { kind: 'aoestun',    name: '지면 붕괴',   cd: 120, dmg: 70,  stun: 12, radius: 70, range: 60 } },
+    { id: 'frostwall', name: '서리방벽',   glyph: '서', role: 'TANK',     skill: { kind: 'teamshield', name: '얼음 장막',   cd: 130, shield: 180, radius: 150, dur: 40 } },
+    { id: 'redaxe',    name: '붉은도끼',   glyph: '붉', role: 'FIGHTER',  skill: { kind: 'spin',       name: '회오리 도끼', cd: 80,  dmg: 120, radius: 70 } },
+    { id: 'twinblade', name: '쌍칼낭인',   glyph: '쌍', role: 'FIGHTER',  skill: { kind: 'dash',       name: '질풍 베기',   cd: 75,  dmg: 170, range: 230 } },
+    { id: 'lancer',    name: '돌격창기사', glyph: '창', role: 'FIGHTER',  skill: { kind: 'dash',       name: '돌격',       cd: 110, dmg: 90,  stun: 10, range: 260 } },
+    { id: 'monk',      name: '대지수도승', glyph: '수', role: 'FIGHTER',  skill: { kind: 'drain',      name: '기공 파동',   cd: 100, dmg: 90,  heal: 130, radius: 90 } },
+    { id: 'shade',     name: '그림자',     glyph: '그', role: 'ASSASSIN', skill: { kind: 'blink',      name: '암영 습격',   cd: 90,  dmg: 260, range: 320 } },
+    { id: 'viper',     name: '독니',       glyph: '독', role: 'ASSASSIN', skill: { kind: 'nuke',       name: '맹독 비수',   cd: 70,  dmg: 160, range: 120 } },
+    { id: 'gale',      name: '바람검객',   glyph: '람', role: 'ASSASSIN', skill: { kind: 'dash',       name: '칼바람 일섬', cd: 80,  dmg: 150, range: 250 } },
+    { id: 'hawkeye',   name: '매의눈',     glyph: '매', role: 'MARKSMAN', skill: { kind: 'nuke',       name: '저격',       cd: 110, dmg: 230, range: 320 } },
+    { id: 'repeater',  name: '연발석궁',   glyph: '연', role: 'MARKSMAN', skill: { kind: 'haste',      name: '속사',       cd: 120, mult: 2.1, dur: 40 } },
+    { id: 'arrowrain', name: '화살비',     glyph: '화', role: 'MARKSMAN', skill: { kind: 'aoe',        name: '화살 폭우',   cd: 100, dmg: 105, radius: 80, range: 260 } },
+    { id: 'pyro',      name: '불꽃술사',   glyph: '불', role: 'MAGE',     skill: { kind: 'aoe',        name: '화염구',     cd: 75,  dmg: 140, radius: 70, range: 230 } },
+    { id: 'storm',     name: '번개술사',   glyph: '번', role: 'MAGE',     skill: { kind: 'stun',       name: '낙뢰',       cd: 90,  dmg: 170, stun: 10, range: 240 } },
+    { id: 'frostwitch',name: '얼음마녀',   glyph: '얼', role: 'MAGE',     skill: { kind: 'aoestun',    name: '빙결',       cd: 130, dmg: 110, stun: 14, radius: 75, range: 220 } },
+    { id: 'starlight', name: '별빛치유사', glyph: '별', role: 'SUPPORT',  skill: { kind: 'heal',       name: '별빛 치유',   cd: 70,  heal: 320, range: 230 } },
+    { id: 'drummer',   name: '전쟁북',     glyph: '북', role: 'SUPPORT',  skill: { kind: 'rally',      name: '진격의 북',   cd: 120, mult: 1.5, radius: 220, dur: 60 } },
+    { id: 'spirit',    name: '수호정령',   glyph: '정', role: 'SUPPORT',  skill: { kind: 'shield',     name: '정령의 가호', cd: 60,  shield: 260, dur: 40, range: 240 } },
+    { id: 'chainer',   name: '사슬술사',   glyph: '사', role: 'SUPPORT',  skill: { kind: 'hook',       name: '쇠사슬',     cd: 160, dmg: 40,  stun: 6, range: 280 } },
+    { id: 'turtle',    name: '거북요새',   glyph: '거', role: 'TANK',     skill: { kind: 'spin',       name: '등껍질 충격', cd: 110, dmg: 60,  stun: 10, radius: 80 } },
+    { id: 'steelbear', name: '강철곰',     glyph: '곰', role: 'TANK',     skill: { kind: 'drain',      name: '포효',       cd: 100, dmg: 60,  heal: 200, radius: 85 } },
+    { id: 'berserker', name: '광전사',     glyph: '광', role: 'FIGHTER',  skill: { kind: 'haste',      name: '광폭화',     cd: 100, mult: 2.0, dur: 45, heal: 180 } },
+    { id: 'moonshade', name: '달그림자',   glyph: '달', role: 'ASSASSIN', skill: { kind: 'execute',    name: '월식 처형',   cd: 90,  dmg: 90,  exec: 0.35, range: 110 } },
+    { id: 'jester',    name: '가면광대',   glyph: '가', role: 'ASSASSIN', skill: { kind: 'blink',      name: '깜짝 상자',   cd: 95,  dmg: 170, range: 280 } },
+    { id: 'gunner',    name: '포병',       glyph: '포', role: 'MARKSMAN', skill: { kind: 'aoe',        name: '포격',       cd: 120, dmg: 125, radius: 60, range: 340 } },
+    { id: 'hunter',    name: '사냥꾼',     glyph: '냥', role: 'MARKSMAN', skill: { kind: 'execute',    name: '마무리 사격', cd: 80,  dmg: 80,  exec: 0.2, range: 260 } },
+    { id: 'sandmage',  name: '모래술사',   glyph: '모', role: 'MAGE',     skill: { kind: 'aoestun',    name: '모래 폭풍',   cd: 120, dmg: 90,  stun: 12, radius: 85, range: 230 } },
+    { id: 'soulmage',  name: '혼령술사',   glyph: '혼', role: 'MAGE',     skill: { kind: 'siphon',     name: '영혼 흡수',   cd: 80,  dmg: 185, heal: 0.6, range: 220 } },
+    { id: 'blossom',   name: '꽃의무녀',   glyph: '꽃', role: 'SUPPORT',  skill: { kind: 'teamheal',   name: '꽃비',       cd: 120, heal: 180, radius: 170 } },
+  ];
+  G.HERO_BY_ID = {};
+  G.HEROES.forEach(h => (G.HERO_BY_ID[h.id] = h));
+
+  // ---- 전술 ----
+  G.TACTICS = {
+    balanced: { label: '균형',  desc: '무난하게 싸우고 밀어냅니다.', retreat: 0, aggro: 0, siege: 0, dive: false, kite: false, focus: 0 },
+    dive:     { label: '돌격',  desc: '체력이 낮은 적을 포탑 밑까지 쫓고, 늦게 후퇴합니다.', retreat: -0.06, aggro: 90, siege: -10, dive: true, kite: false, focus: 20 },
+    poke:     { label: '포킹',  desc: '원거리 견제 위주. 일찍 빠지고 근접 적과 거리를 둡니다.', retreat: 0.08, aggro: 40, siege: 0, dive: false, kite: true, focus: 0 },
+    siege:    { label: '운영',  desc: '미니언과 함께 움직이며 포탑을 우선 공략합니다.', retreat: 0.03, aggro: -40, siege: 45, dive: false, kite: false, focus: 0 },
+  };
+
+  // ---- 선수 특성 (경기·성장에 영향) ----
+  G.TRAITS = {
+    // 전투
+    teamfight:  { cat: '전투', label: '한타 장인', desc: '주변에 적 영웅이 3명 이상이면 피해 +8%' },
+    clutch:     { cat: '전투', label: '클러치',   desc: '체력 35% 미만일 때 피해 +12%' },
+    siege:      { cat: '전투', label: '공성 전문', desc: '포탑·코어 피해 +25%' },
+    hunter:     { cat: '전투', label: '마무리',   desc: '체력 30% 미만 적 영웅에게 피해 +12%' },
+    caster:     { cat: '전투', label: '스킬 장인', desc: '스킬 재사용 대기시간 -12%' },
+    duelist:    { cat: '전투', label: '솔로킬 장인', desc: '주변에 아군 영웅이 없을 때 적 영웅에게 피해 +15%' },
+    earlygame:  { cat: '전투', label: '초반 강자', desc: '경기 시작 8분까지 피해 +10%' },
+    lategame:   { cat: '전투', label: '후반 캐리', desc: '경기 10분 이후 피해 +10%' },
+    comeback:   { cat: '전투', label: '역전의 명수', desc: '팀 킬이 3 이상 뒤질 때 피해 +10%' },
+    sturdy:     { cat: '전투', label: '맷집',     desc: '받는 피해 -8%' },
+    healer:     { cat: '전투', label: '치유 손길', desc: '주는 회복·보호막 +15%' },
+    swift:      { cat: '전투', label: '날쌘 발',   desc: '이동 속도 +6%' },
+    charger:    { cat: '전투', label: '돌격대장', desc: '피해 +6%, 대신 후퇴를 늦게 해 위험을 감수' },
+    farmer:     { cat: '전투', label: '파밍 장인', desc: '미니언 처치 골드 +30%' },
+    // 판단·팀
+    survivor:   { cat: '판단', label: '생존왕',   desc: '조금 더 일찍 후퇴해 덜 죽음' },
+    shotcaller: { cat: '판단', label: '오더',     desc: '살아 있는 동안 팀 전체 피해 +4%' },
+    specialist: { cat: '판단', label: '원챔 장인', desc: '숙련도 80 이상 영웅으로 출전하면 실력 +6%' },
+    flexible:   { cat: '판단', label: '만능형',   desc: '안 해본 영웅도 기본 숙련도 40 (보통 25)' },
+    // 멘탈·관리
+    steady:     { cat: '멘탈', label: '강철 멘탈', desc: '경기 출전 시 컨디션이 절반만 떨어짐' },
+    leader:     { cat: '멘탈', label: '리더십',   desc: '같이 출전한 동료의 컨디션 하락 -2' },
+    veteran:    { cat: '멘탈', label: '노련함',   desc: '27세 이후 능력치 하락이 절반' },
+    // 성장·계약
+    grower:     { cat: '성장', label: '노력파',   desc: '훈련 성장량 +40%' },
+    mentor:     { cat: '성장', label: '멘토',     desc: '같은 팀 22세 이하 선수의 훈련 성장량 +15%' },
+    loyal:      { cat: '계약', label: '원클럽맨', desc: '주급 -20%' },
+    // 나쁜 특성
+    tilt:       { cat: '멘탈', label: '유리 멘탈', desc: '킬 수가 5 이상 뒤지면 피해 -8%', bad: true },
+    choke:      { cat: '멘탈', label: '새가슴',   desc: '체력 35% 미만일 때 피해 -10%', bad: true },
+    slowstart:  { cat: '전투', label: '슬로 스타터', desc: '경기 시작 5분까지 피해 -10%', bad: true },
+    greedy:     { cat: '판단', label: '욕심쟁이', desc: '후퇴가 늦어 자주 끊김', bad: true },
+    erratic:    { cat: '멘탈', label: '기복',     desc: '경기마다 실력이 -8%~+8% 사이로 흔들림', bad: true },
+    lazy:       { cat: '성장', label: '게으름',   desc: '훈련 성장량 -35%', bad: true },
+    pricey:     { cat: '계약', label: '돈 밝힘',  desc: '주급 +25%', bad: true },
+  };
+
+  // ---- 이름 생성 ----
+  const NICK_A = ['검은', '하얀', '푸른', '붉은', '작은', '조용한', '빠른', '늙은', '젊은', '미친', '차가운', '뜨거운', '졸린', '배고픈', '용감한', '수상한'];
+  const NICK_B = ['늑대', '여우', '참새', '곰', '고래', '번개', '안개', '바람', '달빛', '모래', '돌멩이', '고양이', '수달', '까치', '호랑이', '두더지', '해달', '부엉이'];
+  const LATIN = ['Zest', 'Rook', 'Nova', 'Kite', 'Mako', 'Puff', 'Ivy', 'Dusk', 'Fizz', 'Haze', 'Jolt', 'Lumo', 'Mint', 'Orca', 'Pico', 'Quill', 'Rusk', 'Sora', 'Tide', 'Umbra', 'Vex', 'Wisp', 'Yuzu', 'Zephy', 'Bolt', 'Cobi', 'Doro', 'Echo'];
+  G.makeNick = function (rng, used) {
+    for (let i = 0; i < 50; i++) {
+      let n;
+      if (rng() < 0.55) n = LATIN[Math.floor(rng() * LATIN.length)] + (rng() < 0.3 ? Math.floor(rng() * 99) : '');
+      else n = NICK_A[Math.floor(rng() * NICK_A.length)] + NICK_B[Math.floor(rng() * NICK_B.length)];
+      if (!used.has(n)) { used.add(n); return n; }
+    }
+    return 'Player' + Math.floor(rng() * 9999);
+  };
+  const CITY = ['서울', '부산', '인천', '대구', '광주', '대전', '수원', '제주', '울산', '청주'];
+  const MASCOT = ['썬더', '드래곤즈', '팔콘스', '타이탄즈', '울브스', '피닉스', '스톰', '나이츠', '레이븐스', '코멧츠'];
+  G.makeTeamName = function (rng, used) {
+    for (let i = 0; i < 50; i++) {
+      const n = CITY[Math.floor(rng() * CITY.length)] + ' ' + MASCOT[Math.floor(rng() * MASCOT.length)];
+      if (!used.has(n)) { used.add(n); return n; }
+    }
+    return '무명 구단';
+  };
+  G.TEAM_COLORS = ['#4aa3ff', '#ff5d5d', '#ffc23d', '#58d68d', '#c084fc', '#ff8fd1', '#4de0d0', '#ff9f43'];
+})(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

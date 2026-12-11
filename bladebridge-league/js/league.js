@@ -1,0 +1,356 @@
+// 리그 상태: 생성, 일정, 훈련, 재정, 이적, AI 밴픽
+(function (G) {
+  const ROSTER_MAX = 7, ROSTER_MIN = 5;
+  G.ROSTER_MAX = ROSTER_MAX; G.ROSTER_MIN = ROSTER_MIN;
+  const ROLE_KEYS = Object.keys(G.ROLES);
+  const ADJ = { TANK: ['FIGHTER'], FIGHTER: ['TANK', 'ASSASSIN'], ASSASSIN: ['FIGHTER'], MARKSMAN: ['MAGE'], MAGE: ['MARKSMAN', 'SUPPORT'], SUPPORT: ['MAGE', 'TANK'] };
+
+  G.overall = p => Math.round((p.mech + p.sense + p.team) / 3);
+  G.mastery = (p, heroId) => (p.mastery[heroId] ?? ((p.traits || []).includes('flexible') ? 40 : 25));
+  G.topHeroes = (p, n = 3) => Object.entries(p.mastery).sort((a, b) => b[1] - a[1]).slice(0, n);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ri = (rng, a, b) => a + Math.floor(rng() * (b - a + 1));
+
+  function makePlayer(rng, used, tier, role) {
+    role = role || ROLE_KEYS[Math.floor(rng() * ROLE_KEYS.length)];
+    const base = tier;
+    const p = {
+      id: 'p' + Math.floor(rng() * 1e9).toString(36),
+      name: G.makeNick(rng, used), age: ri(rng, 17, 27), role,
+      mech: clamp(base + ri(rng, -12, 12), 20, 95), sense: clamp(base + ri(rng, -12, 12), 20, 95), team: clamp(base + ri(rng, -12, 12), 20, 95),
+      potential: 0, condition: ri(rng, 70, 90), mastery: {}, teamId: null, salary: 0,
+      season: { games: 0, k: 0, d: 0, a: 0, mvp: 0 },
+    };
+    p.potential = clamp(G.overall(p) + ri(rng, 0, 30) - Math.max(0, p.age - 22) * 3, G.overall(p), 99);
+    const own = G.HEROES.filter(h => h.role === role).sort(() => rng() - 0.5);
+    const adj = G.HEROES.filter(h => ADJ[role].includes(h.role)).sort(() => rng() - 0.5);
+    own.slice(0, ri(rng, 3, 5)).forEach(h => (p.mastery[h.id] = clamp(base + ri(rng, -5, 20), 20, 95)));
+    adj.slice(0, ri(rng, 1, 3)).forEach(h => (p.mastery[h.id] = clamp(base + ri(rng, -20, 5), 15, 85)));
+    // 특성: 약 25% 없음, 55% 하나, 20% 둘. 나쁜 특성은 낮은 확률
+    const good = Object.keys(G.TRAITS).filter(k => !G.TRAITS[k].bad), bad = Object.keys(G.TRAITS).filter(k => G.TRAITS[k].bad);
+    p.traits = [];
+    const roll = rng();
+    const n = roll < 0.25 ? 0 : roll < 0.8 ? 1 : 2;
+    for (let i = 0; i < n; i++) {
+      const pool = rng() < 0.18 ? bad : good;
+      const k = pool[Math.floor(rng() * pool.length)];
+      if (!p.traits.includes(k)) p.traits.push(k);
+    }
+    p.salary = G.salaryOf(p);
+    return p;
+  }
+  G.salaryOf = p => {
+    const tr = p.traits || [];
+    const base = Math.max(30, (G.overall(p) - 30) * 3.2 + (p.potential - G.overall(p)) * 0.8) * (tr.includes('loyal') ? 0.8 : 1) * (tr.includes('pricey') ? 1.25 : 1);
+    return Math.round(base / 5) * 5;
+  };
+  G.signFee = p => p.salary * 4;
+
+  function roundRobin(ids) {
+    const n = ids.length, arr = [...ids], rounds = [];
+    for (let r = 0; r < n - 1; r++) {
+      const wk = [];
+      for (let i = 0; i < n / 2; i++) {
+        const a = arr[i], b = arr[n - 1 - i];
+        wk.push(r % 2 === 0 ? [a, b] : [b, a]);
+      }
+      rounds.push(wk);
+      arr.splice(1, 0, arr.pop());
+    }
+    return rounds.concat(rounds.map(wk => wk.map(([a, b]) => [b, a]))); // 더블 라운드로빈
+  }
+
+  G.newLeague = function ({ teamName, seed, humans = 1, teamCount = 6 }) {
+    seed = seed ?? Math.floor(Math.random() * 1e9);
+    const rng = G.makeRng(seed);
+    const usedN = new Set(), usedT = new Set(teamName ? [teamName] : []);
+    const st = { version: 1, seed, season: 1, week: 0, teams: [], players: {}, schedule: [], results: [], news: [], rngState: seed };
+    for (let i = 0; i < teamCount; i++) {
+      const human = i < humans;
+      const t = {
+        id: 't' + i, name: i === 0 && teamName ? teamName : G.makeTeamName(rng, usedT), color: G.TEAM_COLORS[i % G.TEAM_COLORS.length],
+        human, budget: 2500, tactic: 'balanced', roster: [], train: {}, w: 0, l: 0, kd: 0, towers: 0,
+      };
+      // 역할별 한 명씩 + 랜덤 1명. 사람 팀은 약간 낮은 평균에서 시작(성장 재미)
+      const roles = ['TANK', 'FIGHTER', 'ASSASSIN', 'MARKSMAN', 'MAGE', 'SUPPORT'];
+      for (const r of roles) {
+        const tier = (human ? 48 : 46 + ri(rng, 0, 10));
+        const p = makePlayer(rng, usedN, tier, r); p.teamId = t.id; st.players[p.id] = p; t.roster.push(p.id);
+      }
+      st.teams.push(t);
+    }
+    for (let i = 0; i < 16; i++) { const p = makePlayer(rng, usedN, ri(rng, 38, 62)); st.players[p.id] = p; }
+    st.schedule = roundRobin(st.teams.map(t => t.id));
+    st.news.push({ week: 0, text: `시즌 ${st.season} 개막. ${st.teams.length}개 구단, 총 ${st.schedule.length}주 일정.` });
+    return st;
+  };
+
+  G.team = (st, id) => st.teams.find(t => t.id === id);
+  // 온라인 모드에서는 G.myTeamId(로그인한 사람의 구단)를 우선한다
+  G.humanTeam = st => (G.myTeamId && st.teams.find(t => t.id === G.myTeamId)) || st.teams.find(t => t.human);
+  G.freeAgents = st => Object.values(st.players).filter(p => !p.teamId);
+  G.weekRng = (st, salt) => G.makeRng((st.seed ^ G.hashStr(`${st.season}-${st.week}-${salt}`)) >>> 0);
+
+  // 출전 선수 5명: 로스터 앞 5명(사람), AI는 능력·컨디션순
+  G.starters = function (st, team) {
+    const ps = team.roster.map(id => st.players[id]);
+    if (team.human) return ps.slice(0, 5);
+    return ps.sort((a, b) => (G.overall(b) + b.condition * 0.15) - (G.overall(a) + a.condition * 0.15)).slice(0, 5);
+  };
+
+  // ---------- 밴픽 ----------
+  // 순서: 밴 B R B R, 픽 B R R B B R R B B R
+  G.DRAFT_ORDER = [
+    ['ban', 0], ['ban', 1], ['ban', 0], ['ban', 1],
+    ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
+  ];
+  G.newDraft = () => ({ step: 0, bans: [[], []], picks: [[], []] });
+  G.draftTaken = d => new Set([...d.bans[0], ...d.bans[1], ...d.picks[0], ...d.picks[1]]);
+
+  // prefs: { bans: [heroId...], picks: [heroId...] } 사람이 미리 정한 우선순위. 남아 있는 첫 영웅을 고르고, 없으면 AI 판단
+  G.aiDraftAction = function (d, side, myPlayers, oppPlayers, rng, prefs) {
+    const [kind] = G.DRAFT_ORDER[d.step];
+    const taken = G.draftTaken(d);
+    const avail = G.HEROES.filter(h => !taken.has(h.id));
+    const wish = prefs && (kind === 'ban' ? prefs.bans : prefs.picks);
+    if (wish) { const w = wish.find(id => !taken.has(id) && G.HERO_BY_ID[id]); if (w) return w; }
+    if (kind === 'ban') {
+      // 상대가 가장 잘 다루는 영웅을 견제
+      let best = null, bs = -1;
+      for (const h of avail) { const s = Math.max(...oppPlayers.map(p => G.mastery(p, h.id))) + rng() * 15; if (s > bs) { bs = s; best = h; } }
+      return best.id;
+    }
+    const mine = d.picks[side].map(id => G.HERO_BY_ID[id]);
+    const front = mine.filter(h => G.ROLES[h.role].front).length;
+    const heal = mine.some(h => h.role === 'SUPPORT');
+    const ranged = mine.filter(h => !G.ROLES[h.role].front).length;
+    let best = null, bs = -1e9;
+    for (const h of avail) {
+      const m = Math.max(...myPlayers.map(p => G.mastery(p, h.id)));
+      let s = m + rng() * 12;
+      const isFront = G.ROLES[h.role].front;
+      if (isFront && front >= 3) s -= 40;
+      if (!isFront && ranged >= 3) s -= 40;
+      if (h.role === 'SUPPORT' && heal) s -= 25;
+      if (h.role === 'TANK' && !mine.some(x => x.role === 'TANK')) s += 8;
+      if (s > bs) { bs = s; best = h; }
+    }
+    return best.id;
+  };
+
+  // 영웅-선수 최적 배정 (5! = 120 순열)
+  G.bestAssign = function (players, heroIds) {
+    let best = null, bs = -1;
+    const perm = (arr, k = 0) => {
+      if (k === arr.length) {
+        const s = arr.reduce((a, pi, i) => a + G.mastery(players[pi], heroIds[i]), 0);
+        if (s > bs) { bs = s; best = [...arr]; }
+        return;
+      }
+      for (let i = k; i < arr.length; i++) { [arr[k], arr[i]] = [arr[i], arr[k]]; perm(arr, k + 1); [arr[k], arr[i]] = [arr[i], arr[k]]; }
+    };
+    perm(players.map((_, i) => i));
+    return best.map(pi => players[pi].id); // heroIds[i] 를 맡을 선수 id
+  };
+
+  G.aiTactic = function (heroIds, rng) {
+    const hs = heroIds.map(id => G.HERO_BY_ID[id]);
+    const ranged = hs.filter(h => !G.ROLES[h.role].front).length;
+    const assassins = hs.filter(h => h.role === 'ASSASSIN' || h.role === 'FIGHTER').length;
+    if (ranged >= 3 && rng() < 0.6) return 'poke';
+    if (assassins >= 2 && rng() < 0.5) return 'dive';
+    return ['balanced', 'siege', 'balanced', 'poke', 'dive'][Math.floor(rng() * 5)];
+  };
+
+  G.buildSpec = function (st, team, heroIds, assign, tactic, bans) {
+    return {
+      name: team.name, color: team.color, tactic, patch: st.patch || {}, bans: bans || [],
+      picks: heroIds.map((hid, i) => ({ heroId: hid, player: st.players[assign[i]] })),
+    };
+  };
+
+  // AI끼리 전체 밴픽 → 스펙
+  G.autoMatchSpecs = function (st, ta, tb, rng, prefsA, prefsB) {
+    prefsA = prefsA || ta.prefs; prefsB = prefsB || tb.prefs;
+    const pa = G.starters(st, ta), pb = G.starters(st, tb);
+    const d = G.newDraft();
+    while (d.step < G.DRAFT_ORDER.length) {
+      const [kind, side] = G.DRAFT_ORDER[d.step];
+      const id = G.aiDraftAction(d, side, side ? pb : pa, side ? pa : pb, rng, side ? prefsB : prefsA);
+      d[kind === 'ban' ? 'bans' : 'picks'][side].push(id); d.step++;
+    }
+    return {
+      draft: d,
+      a: G.buildSpec(st, ta, d.picks[0], G.bestAssign(pa, d.picks[0]), ta.human ? ta.tactic : G.aiTactic(d.picks[0], rng), d.bans[0]),
+      b: G.buildSpec(st, tb, d.picks[1], G.bestAssign(pb, d.picks[1]), tb.human ? tb.tactic : G.aiTactic(d.picks[1], rng), d.bans[1]),
+    };
+  };
+
+  // ---------- 경기 결과 반영 ----------
+  G.applyResult = function (st, ta, tb, res, specA, specB, matchSeed) {
+    const snapA = slimSpec(specA), snapB = slimSpec(specB); // 능력치 변화 전에 저장
+    const win = res.winner === 0 ? ta : tb, lose = res.winner === 0 ? tb : ta;
+    win.w++; lose.l++;
+    ta.kd += res.teams[0].kills - res.teams[1].kills; tb.kd += res.teams[1].kills - res.teams[0].kills;
+    ta.towers += res.teams[0].towers; tb.towers += res.teams[1].towers;
+    win.budget += 500; lose.budget += 200;
+    // MVP: 승리팀에서 (K*3 + A*1.5 - D*1.5 + 딜/1000)
+    let mvp = null, ms = -1e9;
+    for (const h of res.heroes) {
+      const p = st.players[h.playerId]; if (!p) continue;
+      p.season.games++; p.season.k += h.k; p.season.d += h.d; p.season.a += h.a;
+      p.mastery[h.heroId] = Math.min(99, G.mastery(p, h.heroId) + 1.5);
+      const led = res.heroes.some(o => o !== h && o.team === h.team && (st.players[o.playerId]?.traits || []).includes('leader'));
+      p.condition = clamp(p.condition - ((p.traits || []).includes('steady') ? 3 : 6) + (led ? 2 : 0), 0, 100);
+      if (h.team === res.winner) { const s = h.k * 3 + h.a * 1.5 - h.d * 1.5 + h.dmg / 1000; if (s > ms) { ms = s; mvp = h; } }
+    }
+    if (mvp) st.players[mvp.playerId].season.mvp++;
+    const rec = {
+      season: st.season, week: st.week, a: ta.id, b: tb.id, winner: win.id, seed: matchSeed,
+      score: [res.teams[0].kills, res.teams[1].kills], towers: [res.teams[0].towers, res.teams[1].towers],
+      minutes: +(res.ticks / G.TPS / 60).toFixed(1), reason: res.reason, mvp: mvp ? mvp.playerId : null,
+      specA: snapA, specB: snapB, tacticLog: res.tacticLog || [],
+    };
+    st.results.push(rec);
+    return rec;
+  };
+  // 다시보기용 스냅샷: 경기 당시 능력치를 그대로 저장해 같은 시드로 똑같이 재생
+  function slimSpec(s) {
+    return {
+      name: s.name, color: s.color, tactic: s.tactic, bans: s.bans || [],
+      patch: Object.fromEntries(s.picks.filter(p => s.patch && s.patch[p.heroId]).map(p => [p.heroId, s.patch[p.heroId]])),
+      picks: s.picks.map(p => ({
+        heroId: p.heroId, playerId: p.player.id,
+        player: { id: p.player.id, name: p.player.name, mech: p.player.mech, sense: p.player.sense, team: p.player.team, condition: p.player.condition, traits: p.player.traits || [], mastery: { [p.heroId]: G.mastery(p.player, p.heroId) } },
+      })),
+    };
+  }
+  G.replaySim = rec => new G.Sim(rec.specA, rec.specB, rec.seed, { tacticLog: rec.tacticLog });
+
+  // 재생용: 저장된 결과로 같은 경기 다시 만들기 (선수 능력치는 경기 당시 스냅샷이 아니라 현재값이므로 정확 재현은 snap 필요)
+  G.TRAIN_OPTIONS = { mech: '피지컬', sense: '판단력', team: '팀워크', hero: '영웅 숙련', rest: '휴식' };
+
+  // ---------- 주간 진행 (경기 후) ----------
+  G.endWeek = function (st) {
+    const rng = G.weekRng(st, 'train');
+    const news = [];
+    for (const t of st.teams) {
+      // 재정
+      const pay = t.roster.reduce((a, id) => a + st.players[id].salary, 0);
+      t.budget += 300 - pay; // 스폰서 300
+      // AI 훈련 계획
+      if (!t.human) for (const id of t.roster) {
+        const p = st.players[id];
+        t.train[id] = p.condition < 55 ? { focus: 'rest' } : { focus: ['mech', 'sense', 'team', 'hero'][Math.floor(rng() * 4)], hero: G.topHeroes(p, 1)[0]?.[0] };
+      }
+      for (const id of t.roster) {
+        const p = st.players[id], plan = t.train[id] || { focus: 'rest' };
+        const before = G.overall(p);
+        const ageF = p.age <= 20 ? 1.3 : p.age <= 23 ? 1.0 : p.age <= 26 ? 0.7 : 0.4;
+        const room = clamp((p.potential - G.overall(p)) / 25, 0.1, 1.2);
+        const tr = p.traits || [];
+        const mentored = p.age <= 22 && t.roster.some(o => o !== id && (st.players[o].traits || []).includes('mentor'));
+        const gain = (mentored ? 1.15 : 1) * 1.6 * ageF * room * (0.6 + rng() * 0.8) * (0.7 + p.condition / 300) * (tr.includes('grower') ? 1.4 : 1) * (tr.includes('lazy') ? 0.65 : 1);
+        if (plan.focus === 'rest') p.condition = clamp(p.condition + 18, 0, 100);
+        else {
+          p.condition = clamp(p.condition + 3, 0, 100);
+          if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) p.mastery[hid] = Math.min(99, G.mastery(p, hid) + 3 + rng() * 4); }
+          else p[plan.focus] = Math.min(99, +(p[plan.focus] + gain).toFixed(1));
+        }
+        if (t.human && G.overall(p) > before) news.push(`${p.name} 능력치 상승 (종합 ${before} → ${G.overall(p)})`);
+      }
+      // AI 영입: 로스터가 적고 돈이 있으면
+      if (!t.human && t.roster.length < 6) {
+        const fa = G.freeAgents(st).filter(p => G.signFee(p) <= t.budget * 0.6).sort((a, b) => G.overall(b) - G.overall(a))[0];
+        if (fa) { G.sign(st, t, fa.id); news.push(`${t.name}, 자유계약 ${fa.name} 영입`); }
+      }
+    }
+    // 자유계약 선수 컨디션 회복
+    for (const p of G.freeAgents(st)) p.condition = clamp(p.condition + 10, 0, 100);
+    st.week++;
+    if (news.length) st.news.push(...news.map(text => ({ week: st.week, text })));
+    if (st.week >= st.schedule.length) st.seasonOver = true;
+  };
+
+  G.sign = function (st, team, pid) {
+    const p = st.players[pid];
+    if (!p || p.teamId) return '이미 소속팀이 있는 선수입니다.';
+    if (team.roster.length >= ROSTER_MAX) return `로스터는 최대 ${ROSTER_MAX}명입니다.`;
+    const fee = G.signFee(p);
+    if (team.budget < fee) return '예산이 부족합니다.';
+    team.budget -= fee; p.teamId = team.id; team.roster.push(pid);
+    return null;
+  };
+  G.release = function (st, team, pid) {
+    if (team.roster.length <= ROSTER_MIN) return `로스터는 최소 ${ROSTER_MIN}명이어야 합니다.`;
+    team.roster = team.roster.filter(id => id !== pid); st.players[pid].teamId = null; delete team.train[pid];
+    return null;
+  };
+
+  // 시즌별 영웅 통계: 픽·밴·승
+  G.heroStats = function (st, season) {
+    const out = {}; G.HEROES.forEach(h => (out[h.id] = { picks: 0, wins: 0, bans: 0 }));
+    for (const r of st.results) {
+      if (r.season !== season || !r.specA) continue;
+      [[r.specA, r.a], [r.specB, r.b]].forEach(([sp, tid]) => {
+        sp.picks.forEach(p => { const o = out[p.heroId]; if (!o) return; o.picks++; if (r.winner === tid) o.wins++; });
+        (sp.bans || []).forEach(id => { if (out[id]) out[id].bans++; });
+      });
+    }
+    return out;
+  };
+  // 시즌 패치: 승률이 높은 영웅은 약하게, 낮은 영웅은 강하게 (표본 6판 이상)
+  G.makePatch = function (st) {
+    const hs = G.heroStats(st, st.season), notes = [];
+    st.patch = st.patch || {};
+    for (const h of G.HEROES) {
+      const o = hs[h.id]; if (o.picks < 6) continue;
+      const wr = o.wins / o.picks;
+      let d = 0;
+      if (wr >= 0.6) d = -0.06; else if (wr >= 0.55) d = -0.03; else if (wr <= 0.4) d = 0.06; else if (wr <= 0.45) d = 0.03;
+      if (!d) continue;
+      const cur = st.patch[h.id] || 1;
+      st.patch[h.id] = Math.round(Math.max(0.8, Math.min(1.2, cur + d)) * 100) / 100;
+      notes.push(`${h.name} ${d > 0 ? '상향' : '하향'} (승률 ${Math.round(wr * 100)}%, 성능 ×${st.patch[h.id]})`);
+    }
+    return notes;
+  };
+
+  G.newSeason = function (st) {
+    const patchNotes = G.makePatch(st);
+    st.season++; st.week = 0; st.seasonOver = false;
+    G.trimResults(st);
+    for (const t of st.teams) { t.w = 0; t.l = 0; t.kd = 0; t.towers = 0; }
+    for (const p of Object.values(st.players)) {
+      p.age++; p.season = { games: 0, k: 0, d: 0, a: 0, mvp: 0 };
+      if (p.age >= 27) for (const k of ['mech', 'sense', 'team']) p[k] = Math.max(20, +(p[k] - ((p.traits || []).includes('veteran') ? 0.75 : 1.5)).toFixed(1));
+      p.salary = G.salaryOf(p);
+    }
+    const rng = G.weekRng(st, 'rookies'); const used = new Set(Object.values(st.players).map(p => p.name));
+    for (let i = 0; i < 8; i++) { const p = makePlayer(rng, used, ri(rng, 36, 58)); p.age = ri(rng, 17, 19); p.potential = Math.min(99, p.potential + 10); st.players[p.id] = p; }
+    st.schedule = roundRobin(st.teams.map(t => t.id).sort(() => rng() - 0.5));
+    st.news.push({ week: 0, text: `시즌 ${st.season} 개막. 신인 8명이 자유계약 시장에 나왔습니다.` });
+    st.news.push({ week: 0, text: patchNotes.length ? `밸런스 패치: ${patchNotes.join(', ')}` : '밸런스 패치: 변경 없음' });
+  };
+
+  // 이번 주 경기 전부 진행 (skipTeamId 구단의 경기는 제외: 혼자 모드에서 직접 밴픽한 경기)
+  G.playWeek = function (st, skipTeamId) {
+    const out = [];
+    for (const [a, b] of G.thisWeekMatches(st)) {
+      if (skipTeamId && (a === skipTeamId || b === skipTeamId)) continue;
+      const ta = G.team(st, a), tb = G.team(st, b), rng = G.weekRng(st, 'auto' + a + b);
+      const sp = G.autoMatchSpecs(st, ta, tb, rng);
+      const seed = rng() * 1e9 >>> 0;
+      const res = new G.Sim(sp.a, sp.b, seed).run();
+      out.push(G.applyResult(st, ta, tb, res, sp.a, sp.b, seed));
+    }
+    return out;
+  };
+  // 문서 크기를 줄이기 위해 지난 시즌 결과의 스냅샷은 지운다
+  G.trimResults = function (st) {
+    for (const r of st.results) if (r.season < st.season) { delete r.specA; delete r.specB; }
+  };
+
+  G.standings = st => [...st.teams].sort((a, b) => b.w - a.w || b.kd - a.kd || b.towers - a.towers);
+  G.thisWeekMatches = st => st.schedule[st.week] || [];
+})(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
