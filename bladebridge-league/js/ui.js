@@ -234,7 +234,7 @@
         <h3>글꼴</h3><p>Galmuri (quiple, SIL Open Font License 1.1)</p>
         <h3>효과음</h3><p>코드로 직접 합성 (WebAudio)</p><h3>온라인</h3><p>Firebase (Google)</p><div class="row" style="margin-top:12px">${back}</div></div>`;
     } else if (S === 'online') {
-      inner = `<div class="panel"><h2>친구와 온라인 리그</h2><label>구단 이름</label><input id="teamName" maxlength="16" placeholder="예: 우리동네 FC" value="">${onlineStartHtml().replace(/^<div class="panel">/, '<div>')}<div class="row" style="margin-top:12px">${back}</div></div>`;
+      inner = `<div class="panel"><h2>친구와 온라인 리그</h2><label>구단 이름</label><input id="teamName" maxlength="16" placeholder="예: 우리동네 FC" value="">${onlineStartHtml().replace(/^<div class="panel"><h3>친구와 온라인 리그/, '<div><h3 class="dim" style="font-size:13px">')}<div class="row" style="margin-top:12px">${back}</div></div>`;
     }
     $app.innerHTML = `<div class="title-bg"><div class="sky" style="background-image:url(${titleSky()})"></div><canvas id="demo" width="${G.MAP.W}" height="${G.MAP.H + 40}"></canvas></div><div class="start ${S}">${app.flash ? `<div class="panel hot flash">${app.flash}</div>` : ''}${inner}</div>`;
     app.flash = '';
