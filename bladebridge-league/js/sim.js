@@ -20,7 +20,7 @@
     constructor(specA, specB, seed, opts = {}) {
       this.rng = G.makeRng(seed);
       this.tacticLog = []; this.pendingTactics = (opts.tacticLog || []).slice().sort((a, b) => a.tick - b.tick);
-      this.tick = 0; this.units = []; this.fx = []; this.feed = []; this.nextId = 1;
+      this.tick = 0; this.units = []; this.fx = []; this.feed = []; this.events = []; this.nextId = 1;
       this.winner = -1; this.ended = false; this.endReason = '';
       this.teams = [specA, specB].map((s, i) => ({
         spec: s, idx: i, dir: i === 0 ? 1 : -1, kills: 0, towers: 0,
@@ -111,6 +111,7 @@
       }
       if (this.tick % 20 === 0) this.units = this.units.filter(u => u.alive);
       this.fx = this.fx.filter(f => --f.ttl > 0);
+      if (this.events.length > 400) this.events.splice(0, 200); // 화면이 안 읽으면 버림 (연출 전용)
       if (!this.ended && this.tick >= MAX_TICKS) this.timeUp();
     }
 
@@ -174,6 +175,8 @@
       let dmg = amount * 100 / (100 + dst.armor);
       if (dst.shield > 0) { const a = Math.min(dst.shield, dmg); dst.shield -= a; dmg -= a; }
       dst.hp -= dmg;
+      dst.hitT = this.tick; // 연출용
+      if (src && src.type === 'hero' && dst.type !== 'minion' && dmg >= 80) this.events.push({ k: 'dmg', x: dst.x, y: dst.y, v: Math.round(dmg), team: src.team });
       if (src && src.type === 'hero') {
         if (dst.type === 'hero') { src.st.dmg += dmg; dst.hitBy[src.id] = this.tick; }
         if (dst.type === 'hero') {
@@ -219,7 +222,9 @@
         dst.hitBy = {};
         const kt = 1 - dst.team;
         this.teams[kt].kills++;
-        if (killer) { killer.st.k++; this.giveGold(killer, 300); }
+        if (killer) { killer.st.k++; this.giveGold(killer, 300); killer.multi = this.tick - (killer.lastKillT ?? -999) <= 100 ? (killer.multi || 1) + 1 : 1; killer.lastKillT = this.tick; }
+        const ace = this.heroes.every(o => o.team !== dst.team || o.dead);
+        this.events.push({ k: 'kill', team: kt, x: dst.x, y: dst.y, killer: killer ? killer.def.id : null, victim: dst.def.id, kname: killer ? killer.player.name : '', vname: dst.player.name, multi: killer ? killer.multi : 1, first: this.teams[0].kills + this.teams[1].kills === 1, ace });
         for (const a of assists) if (a !== killer) { a.st.a++; this.giveGold(a, 120); }
         this.feed.push({ t: this.tick, team: kt, text: `${killer ? killer.player.name + '(' + killer.def.name + ')' : '처형'} ▶ ${dst.player.name}(${dst.def.name})` });
         this.fx.push({ kind: 'death', x: dst.x, y: dst.y, ttl: 20, team: dst.team });
@@ -233,6 +238,7 @@
         this.teams[kt].towers++;
         for (const h of this.heroes) if (h.team === kt) this.giveGold(h, 150);
         this.fx.push({ kind: 'boom', x: dst.x, y: dst.y, ttl: 30 });
+        this.events.push({ k: 'struct', kind: dst.kind, team: kt, x: dst.x, y: dst.y });
         const nm = dst.kind === 'core' ? '코어' : dst.kind === 'inner' ? '2차 포탑' : '1차 포탑';
         this.feed.push({ t: this.tick, team: kt, text: `${this.teams[kt].spec.name}, ${this.teams[dst.team].spec.name}의 ${nm} 파괴`, big: true });
         if (dst.kind === 'core') this.end(kt, '코어 파괴');
@@ -465,7 +471,7 @@
       const within = (list, c, r) => list.filter(u => dist(u, c) <= r);
       const minAoe = p.sense >= 65 ? 2 : 1;
       const cdMul = (1 - (p.mech - 50) * 0.002) * (p.traits && p.traits.includes('caster') ? 0.88 : 1);
-      const done = () => { h.skillT = Math.round(sk.cd * cdMul); this.fx.push({ kind: 'skill', x: h.x, y: h.y, ttl: 12, team: h.team, name: sk.name }); return true; };
+      const done = () => { h.skillT = Math.round(sk.cd * cdMul); this.fx.push({ kind: 'skill', x: h.x, y: h.y, ttl: 12, team: h.team, name: sk.name }); this.events.push({ k: 'skill', x: h.x, y: h.y, team: h.team, sk: sk.kind, role: h.def.role }); return true; };
       const lowest = list => list.reduce((a, b) => (a && a.hp / a.maxHp <= b.hp / b.maxHp ? a : b), null);
       const pickTarget = (r) => {
         const c = foes.filter(e => dist(e, h) <= r && (this.safeAt(h.team, e.x, e.y) || dist(e, h) <= h.range + 10 || this.teams[h.team].tactic.dive));
