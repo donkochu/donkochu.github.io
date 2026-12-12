@@ -539,3 +539,13 @@ a.pname { text-decoration: underline; text-decoration-color: rgba(255,255,255,0.
 .hof-i { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; background: var(--panel2, rgba(255,255,255,.03)); border-left: 3px solid var(--gold, #e8a54b); }
 .hof-i .dim { flex-basis: 100%; }
 .goal { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--panel2); }
+/* 승강제: 리그 고르기·승강 구역 */
+.div-tabs { display: flex; gap: 4px; margin: 0 0 8px; }
+.div-tabs button { padding: 6px 14px; }
+.div-tabs button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.pt .pt-n { width: 14px; font-size: 12px; }
+.pt .zt { font-size: 11px; padding: 1px 5px; border: 1px solid currentColor; }
+.pt.z-up .zt { color: var(--green); } .pt.z-po .zt { color: var(--gold, #f2c14e); } .pt.z-down .zt { color: var(--red); }
+.pt.z-up { border-left: 3px solid var(--green); } .pt.z-down { border-left: 3px solid var(--red); }
+.promo { display: grid; gap: 6px; margin: 4px 0 12px; }
+.pr-row { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; background: var(--bg2); padding: 6px 10px; }
