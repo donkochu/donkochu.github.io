@@ -531,3 +531,11 @@ a.pname { text-decoration: underline; text-decoration-color: rgba(255,255,255,0.
 .hero .rk { position: absolute; bottom: 4px; left: 6px; font-size: 11px; color: var(--rc); text-shadow: 1px 1px 0 var(--ink); }
 .trait.bad::before { content: '▼'; margin-right: 2px; }
 .res-win { color: var(--green); font-size: 11px; margin: 0 3px; }
+/* 반복 21: 예산 전망 */
+.fc-grid { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: start; }
+.fc-hist { display: flex; flex-direction: column; gap: 6px; min-width: 120px; }
+@media (max-width: 760px) { .fc-grid { grid-template-columns: 1fr; } }
+.hof { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.hof-i { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; background: var(--panel2, rgba(255,255,255,.03)); border-left: 3px solid var(--gold, #e8a54b); }
+.hof-i .dim { flex-basis: 100%; }
+.goal { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--panel2); }

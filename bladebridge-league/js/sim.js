@@ -58,12 +58,13 @@
       const patch = this.teams[t].spec.patch || {};
       const pm = (patch[def.id] || 1) * ((G.HERO_POWER && G.HERO_POWER[def.id]) || 1); // 시즌 패치 × 기본 균형 계수
       let perf = this.perf(p, def.id) * pm;
+      const pp = patch[def.id] || 1, hpM = 1 + (pp - 1) * 0.5; // 패치는 공격·스킬 위력에 더해 체력(절반 폭)과 스킬 재사용 대기시간에도 걸린다(제어 영웅도 패치가 듣게)
       const tr = p.traits || [];
       if (tr.includes('erratic')) perf *= 0.92 + this.rng() * 0.16;
       const u = this.add({
         type: 'hero', team: t, def, role, player: p, slot, perf,
         x: this.baseX(t) + (t ? -1 : 1) * (slot % 2) * 18, y: MAP.CY + (slot - 2) * 30, r: 12,
-        baseHp: hs.hp, baseAtk: hs.atk * perf, hp: hs.hp, maxHp: hs.hp, atk: hs.atk * perf,
+        baseHp: Math.round(hs.hp * hpM), baseAtk: hs.atk * perf, hp: Math.round(hs.hp * hpM), maxHp: Math.round(hs.hp * hpM), pm: pp, atk: hs.atk * perf,
         range: hs.range, as: hs.as, armor: hs.armor, spd: hs.spd, atkT: 0,
         skillT: 30 + Math.floor(this.rng() * 40), stun: 0, shield: 0, shieldT: 0,
         buffAtk: 1, buffAtkT: 0, buffAs: 1, buffAsT: 0,
@@ -510,7 +511,7 @@
       const allies = this.heroes.filter(a => !a.dead && a.team === h.team);
       const within = (list, c, r) => list.filter(u => dist(u, c) <= r);
       const minAoe = p.sense >= 65 ? 2 : 1;
-      const cdMul = (1 - (p.mech - 50) * 0.002) * (p.traits && p.traits.includes('caster') ? 0.88 : 1);
+      const cdMul = (1 - (p.mech - 50) * 0.002) * (p.traits && p.traits.includes('caster') ? 0.88 : 1) / Math.sqrt(h.pm || 1);
       const done = () => { h.skillT = Math.round(sk.cd * cdMul); this.fx.push({ kind: 'skill', x: h.x, y: h.y, ttl: 12, team: h.team, name: sk.name }); this.events.push({ k: 'skill', x: h.x, y: h.y, team: h.team, sk: sk.kind, role: h.def.role }); return true; };
       const lowest = list => list.reduce((a, b) => (a && a.hp / a.maxHp <= b.hp / b.maxHp ? a : b), null);
       const pickTarget = (r) => {
@@ -522,14 +523,14 @@
         const c = { x: cx, y: cy };
         for (const u of this.units) {
           if (!u.alive || u.dead || u.team === h.team || u.type === 'struct') continue;
-          if (dist(u, c) <= r) { this.damage(h, u, dmg); if (stun && u.type === 'hero') u.stun = Math.max(u.stun, stun); }
+          if (dist(u, c) <= r) { this.damage(h, u, dmg); if (stun && u.type === 'hero') u.stun = Math.max(u.stun, Math.round(stun * Math.min(1.2, h.pm || 1))); }
         }
         this.fx.push({ kind: 'ring', x: cx, y: cy, r, ttl: 10, team: h.team });
       };
       switch (sk.kind) {
         case 'stun': case 'nuke': {
           const t = pickTarget(sk.range); if (!t) return false;
-          this.damage(h, t, sk.dmg * power); if (sk.stun) t.stun = Math.max(t.stun, sk.stun);
+          this.damage(h, t, sk.dmg * power); if (sk.stun) t.stun = Math.max(t.stun, Math.round(sk.stun * Math.min(1.2, h.pm || 1)));
           this.fx.push({ kind: 'beam', x1: h.x, y1: h.y, x2: t.x, y2: t.y, ttl: 8, team: h.team });
           return done();
         }
@@ -561,7 +562,7 @@
           if (sk.kind === 'dash' && dist(t, h) < 60 && h.hp / h.maxHp > 0.3) { /* 이미 붙어 있으면 그래도 사용 */ }
           const d = dist(t, h) || 1;
           h.x = t.x - (t.x - h.x) / d * 20; h.y = clampY(t.y - (t.y - h.y) / d * 20);
-          this.damage(h, t, sk.dmg * power); if (sk.stun) t.stun = Math.max(t.stun, sk.stun);
+          this.damage(h, t, sk.dmg * power); if (sk.stun) t.stun = Math.max(t.stun, Math.round(sk.stun * Math.min(1.2, h.pm || 1)));
           h.target = t;
           this.fx.push({ kind: 'slash', x: t.x, y: t.y, ttl: 8, team: h.team, big: true });
           return done();
@@ -626,7 +627,7 @@
           const t = pickTarget(sk.range); if (!t || dist(t, h) < 80) return false;
           const d = dist(t, h);
           const nd = d * 0.4; t.x = h.x + (t.x - h.x) / d * nd; t.y = clampY(h.y + (t.y - h.y) / d * nd);
-          this.damage(h, t, sk.dmg * power); t.stun = Math.max(t.stun, sk.stun);
+          this.damage(h, t, sk.dmg * power); t.stun = Math.max(t.stun, Math.round(sk.stun * Math.min(1.2, h.pm || 1)));
           this.fx.push({ kind: 'beam', x1: h.x, y1: h.y, x2: t.x, y2: t.y, ttl: 10, team: h.team });
           return done();
         }

@@ -247,7 +247,7 @@
     let inner = '';
     if (S === 'title') {
       inner = `<div class="title-card"><div class="logo big">칼날다리 리그</div><div class="press">아무 키나 누르세요</div></div>
-        <div class="foot"><span>v0.18</span><span>© 칼날다리 리그 팀</span></div>`;
+        <div class="foot"><span>v0.19</span><span>© 칼날다리 리그 팀</span></div>`;
     } else if (S === 'menu') {
       const last = latestSlot(), lx = last && { i: last, st: loadSlot(last) };
       const n = slotsInfo().filter(x => x.st).length;
@@ -261,7 +261,7 @@
           <button class="mm-i sm" data-act="goScreen" data-id="settings">설정</button>
           <button class="mm-i sm" data-act="goScreen" data-id="help">도움말</button>
           <button class="mm-i sm" data-act="goScreen" data-id="credits">만든 사람들</button>
-        </nav></div><div class="foot"><span>v0.18</span><span>© 칼날다리 리그 팀</span></div>`;
+        </nav></div><div class="foot"><span>v0.19</span><span>© 칼날다리 리그 팀</span></div>`;
     } else if (S === 'newgame') {
       const ng = app.ng = app.ng || { name: '', mark: '', color: PALETTE[0], shape: 'shield', diff: 'normal', slot: (slotsInfo().find(x => !x.st) || { i: 1 }).i, ok: false };
       const occupied = !!loadSlot(ng.slot);
@@ -295,7 +295,7 @@
         ['조작 키', 'Tab·Shift+Tab으로 버튼과 칸을 옮겨 다니고 Enter나 Space로 누릅니다(밴픽 영웅 칸, 선수 이름 포함). 운영 화면에서 Esc는 메뉴, 경기 중 Esc는 일시정지, 밴픽 중 Esc를 두 번 누르면 밴픽 취소입니다. 메인 메뉴는 위아래 방향키로 고릅니다. 돈이 드는 결정(스폰서, 시설, 영입, 이적, 재계약)과 방출은 같은 버튼을 한 번 더 눌러야 확정됩니다.'],
         ['경기', '외길 다리 위에서 5대5로 싸우고, 상대 코어를 먼저 부수면 이깁니다. 바깥 포탑부터 차례로 부숴야 합니다. 경기 중에는 감독 지시(균형·돌격·포킹·운영)만 바꿀 수 있습니다.'],
         ['선수와 훈련', '피지컬·판단력·팀워크·영웅 숙련이 성능을 정합니다. 어린 선수일수록 잘 크고, 27세부터 조금씩 떨어집니다. 컨디션이 낮으면 휴식시키세요. 특성은 로스터 탭 아래 사전에서 볼 수 있습니다.'],
-        ['영입과 이적', '이적시장 탭에서 자유계약 선수는 이적료(주급 4주치)만 내면 데려옵니다. 다른 구단 선수도 살 수 있지만 더 비싸고, 이적료는 그 구단이 가져갑니다. 간판 선수, 잔류 고집 특성 선수, 5명뿐인 팀의 선수는 팔지 않습니다. 선수 이름을 누르면 상세 정보가 열립니다.'],
+        ['영입과 이적', '이적시장 탭에서 자유계약 선수는 이적료(주급 4주치)만 내면 데려옵니다. 다른 구단 선수도 살 수 있지만 더 비싸고, 이적료는 그 구단이 가져갑니다. 간판 선수, 원클럽맨 특성 선수, 5명뿐인 팀의 선수는 팔지 않습니다. 오래 팔리지 않은 자유계약 선수는 주마다 몸값(주급·이적료)을 조금씩 낮추고(최대 45%), 두 해 가까이 아무도 부르지 않으면 은퇴할 수 있습니다. 선수 이름을 누르면 상세 정보가 열립니다.'],
         ['돈', '시즌마다 스폰서 제안 세 개 중 하나를 고릅니다. 안정형은 매주 많이, 성과형은 이길 때마다, 우승 도전형은 여름 시즌이나 천하제일전에서 우승하면 크게 줍니다(봄 우승은 해당 없음). 경기 수당은 세트마다 승리 240G, 패배 80G입니다. 선수 주급은 계약(영입·재계약) 때 그 시점 실력으로 정해지고 종합이 높을수록 가파르게 비쌉니다. 빚을 진 채 시즌을 마치면 연봉이 가장 높은 선수가 떠납니다. 상금은 봄·여름 우승 1,500G, 준우승 600G, 정규 1위 600G, 천하제일전 우승 3,000G, 준우승 1,200G입니다. 주급과 시설 유지비는 매주 나갑니다. 계약이 남은 선수를 방출하면 위약금을 냅니다.']];
       inner = `<div class="panel help-pg"><h2>도움말</h2>${H.map(([h, t]) => `<h3>${h}</h3><p>${t}</p>`).join('')}<div class="row" style="margin-top:12px">${back}</div></div>`;
     } else if (S === 'credits') {
@@ -430,7 +430,7 @@
     const t = human(), ps = t.roster.map(id => app.st.players[id]).filter(p => (p.contract ?? 2) <= 1);
     if (!ps.length) return '<h3>계약</h3><p class="dim">이번 비시즌에 계약이 끝나는 선수가 없습니다.</p>';
     return `<h3>계약 만료 예정</h3><p class="dim">재계약 안 하면 다음 시즌 FA · 29세부터 은퇴 가능</p>
-      <div class="expiring">${ps.map(p => `<div class="exp-row">${avatar(p)}<b>${esc(p.name)}</b>${roleBadge(p.role)}<span class="dim">${p.age}세</span>${ovr(G.overall(p))}<span class="gold">주급 ${p.salary}</span><span class="spacer"></span><button class="primary" data-act="resign" data-id="${p.id}">재계약 2시즌 (${G.resignFee(p)}G · 새 주급 ${G.salaryOf(p)})</button></div>`).join('')}</div>`;
+      <div class="expiring">${ps.map(p => `<div class="exp-row">${avatar(p)}<b>${esc(p.name)}</b>${roleBadge(p.role)}<span class="dim">${p.age}세</span>${ovr(G.overall(p))}<span class="gold">주급 ${p.salary}</span><span class="spacer"></span>${human().budget >= G.resignFee(p) ? `<button class="primary" data-act="resign" data-id="${p.id}">재계약 2시즌 (${G.resignFee(p)}G · 새 주급 ${G.salaryOf(p)})</button>` : `<button disabled title="예산 부족">재계약 ${G.resignFee(p)}G · 예산 부족</button>`}</div>`).join('')}</div>`;
   }
   // 주간 결산: 경기 전후 스냅샷 비교 (돈, 성장, 컨디션, 순위)
   function snapWeek() {
@@ -488,6 +488,7 @@
     const st = app.st, t = human(); if (st.seasonOver) return '';
     const items = [];
     if (!t.sponsor && t.offers) items.push(['warn', '스폰서 미선택', null]);
+    if (t.goal && t.goal.season === st.season) items.push(['', `구단주 목표: ${G.GOALS[t.goal.kind].text}`, null]);
     const tired = t.roster.slice(0, 5).filter(id => st.players[id].condition < 45).length;
     if (tired) items.push(['warn', `지친 주전 ${tired}명`, 'roster']);
     const idle = t.roster.filter(id => (t.train[id] || {}).focus === 'rest' && st.players[id].condition >= 70).length;
@@ -540,7 +541,8 @@
     if (!ps.length) return '';
     const top = (f, min = 0) => ps.filter(p => p.season.games >= min).sort((a, b) => f(b) - f(a))[0];
     const hs = G.heroStats(st, st.season), hero = G.HEROES.slice().sort((a, b) => (hs[b.id].picks + hs[b.id].bans) - (hs[a.id].picks + hs[a.id].bans))[0];
-    const aw = [['시즌 MVP', top(p => p.season.mvp), p => `MVP ${p.season.mvp}회`], ['킬왕', top(p => p.season.k), p => `${p.season.k}킬`], ['도움왕', top(p => p.season.a), p => `${p.season.a}도움`],
+    const A = G.seasonAwards(st), P = r => r && st.players[r.id]; // 기록실에 남는 시상과 같은 계산
+    const aw = [['올해의 선수', P(A.mvp), p => `MVP ${p.season.mvp}회`], ['신인왕', P(A.rookie), p => `${p.age}세 · MVP ${p.season.mvp}회`], ['최다 처치', P(A.kills), p => `${p.season.k}처치`], ['도움왕', top(p => p.season.a), p => `${p.season.a}도움`],
       ['KDA 1위', top(p => (p.season.k + p.season.a) / Math.max(1, p.season.d), 5), p => ((p.season.k + p.season.a) / Math.max(1, p.season.d)).toFixed(2)]];
     return `<h3>시즌 시상</h3><div class="awards">${aw.filter(a => a[1]).map(([l, p, v]) => { const t = G.team(st, p.teamId), hid = G.topHeroes(p, 1)[0]?.[0];
       return `<div class="award">${hid ? unitPic(G.HERO_BY_ID[hid], 2) : ''}<div><span class="dim">${l}</span><b>${esc(p.name)}</b><span style="color:${t.color};font-size:12px">${esc(t.name)}</span><span class="gold" style="font-size:12px">${v(p)}</span></div></div>`; }).join('')}
@@ -562,6 +564,22 @@
       return `<div class="honor"><img src="${iconUrl('cup')}" alt="" class="cup"><div><span class="dim">시즌 ${h.season} ${KIND_LABEL[h.kind] || ''}</span><div>${c ? crest(c, 20, true) : ''}<b style="color:${c ? c.color : 'inherit'}">${esc(h.champName)}</b>${h.champRegion ? ` <span class="dim">${h.champRegion}</span>` : ''}</div>
         <span class="dim" style="font-size:12px">준우승 ${esc(h.runnerName)}${m ? ` · 결승 MVP ${esc(m.name)}` : ''}</span></div></div>`; }).join('')}</div></div>`;
   }
+  // 구단주 목표 한 줄. done=true면 시즌 결산(달성 여부 미리 보기)
+  function goalLine(t, done) {
+    const g = t.goal; if (!g || g.season !== app.st.season) return '';
+    const G0 = G.GOALS[g.kind];
+    if (done) { const ok = G.goalMet(app.st, t); return `<p class="goal ${ok ? 'green' : 'red'}"><b>구단주 목표 ${ok ? '달성' : '실패'}</b> · ${G0.text}${ok ? ` · 다음 시즌 개막 때 지원금 ${G0.reward.toLocaleString()}G` : ''}</p>`; }
+    return `<p class="goal"><b>구단주 목표</b> · ${G0.text} <span class="dim">(개막 전력 ${g.rank}위 기준 · 달성하면 다음 시즌 개막 때 ${G0.reward.toLocaleString()}G)</span></p>`;
+  }
+  // 기록실: 시즌 시상(올해의 선수·신인왕·최다 처치)과 명예의 전당
+  function recordsPanel() {
+    const st = app.st, A = (st.awards || []).slice().reverse(), F = (st.hof || []).slice().reverse();
+    if (!A.length && !F.length) return `<div class="panel"><h2>기록실</h2><p class="dim">시즌이 끝나면 올해의 선수·신인왕·최다 처치를 시상하고, 은퇴한 선수 중 큰 업적을 남긴 선수는 명예의 전당에 오릅니다.</p></div>`;
+    const who = r => r ? `<a class="pname" data-act="player" data-id="${r.id}">${esc(r.name)}</a> <span class="dim" style="font-size:12px">${esc(r.teamName)}</span>` : '<span class="dim">없음</span>';
+    return `<div class="panel"><h2>기록실</h2>
+      ${F.length ? `<h3>명예의 전당 <span class="dim" style="font-size:12px">${F.length}명</span></h3><div class="hof">${F.map(h => `<div class="hof-i">${roleBadge(h.role)}<a class="pname" data-act="player" data-id="${h.id}">${esc(h.name)}</a><span class="dim" style="font-size:12px">시즌 ${h.season} 은퇴 · ${esc(h.line)}</span></div>`).join('')}</div>` : ''}
+      ${A.length ? `<h3>시즌 시상</h3><div style="overflow:auto"><table><tr><th>시즌</th><th>올해의 선수</th><th>신인왕</th><th>최다 처치</th></tr>${A.map(a => `<tr><td class="dim">${a.season}</td><td>${who(a.mvp)}</td><td>${who(a.rookie)}</td><td>${who(a.kills)}${a.kills ? ` <span class="dim" style="font-size:12px">${a.kills.k}</span>` : ''}</td></tr>`).join('')}</table></div>` : ''}</div>`;
+  }
   // ---------- 홈 ----------
   function myMatch() {
     const t = human();
@@ -570,13 +588,15 @@
   }
   // 시즌 개막: 비시즌에 일어난 일 → 개막 패치 → 스폰서 → 시작
   function openingScreen() {
-    const st = app.st, t = human(), from = st.news.map(n => /^(시즌 \d+ (봄 시즌 )?개막|여름 시즌 개막)/.test(n.text)).lastIndexOf(true), news = st.news.filter((n, i) => i > from || n.off).map(n => n.text).filter(x => !/^(시즌 \d+ (봄 시즌 )?개막|여름 시즌 개막|시즌 개막 패치)/.test(x));
+    const st = app.st, t = human(), from = st.news.map(n => /^(시즌 \d+ (봄 시즌 )?개막|여름 시즌 개막)/.test(n.text)).lastIndexOf(true), news = st.news.filter((n, i) => (i > from || n.off) && (!n.tid || n.tid === t.id)).map(n => n.text).filter(x => !/^(시즌 \d+ (봄 시즌 )?개막|여름 시즌 개막|시즌 개막 패치)/.test(x));
     const rookies = G.freeAgents(st).filter(p => p.age <= 19 && !(p.career && p.career.games)).length;
     return `<div class="panel opening"><div class="op-h"><span class="dim">시즌 ${st.season}</span><h2>${phaseLabel(st)} 개막</h2></div>
       ${G.phaseOf(st) === 'summer' ? `<h3>우리 구단 봄 시즌</h3>${ourYear(st, t)}` : st.season > 1 ? `<h3>지난 시즌 우리 구단</h3>${ourYear(st, t, st.season - 1, false)}` : ''}
-      <div class="op-grid"><div><h3>${G.phaseOf(st) === 'summer' ? '봄 시즌 이후' : '비시즌'}</h3><ul class="news">${news.map(x => `<li${/선수가 \d명입니다/.test(x) ? ' class="red"' : ''}>${esc(x)}</li>`).join('') || '<li class="dim">변동 없음</li>'}</ul>
+      <div class="op-grid"><div><h3>${G.phaseOf(st) === 'summer' ? '봄 시즌 이후' : '비시즌'}</h3>${(() => { const li = x => `<li${/선수가 \d명입니다/.test(x) ? ' class="red"' : ''}>${esc(x)}</li>`, mine = x => x.includes(t.name) || (!/은퇴$/.test(x) && /^(시즌 \d+ 시상|구단주 목표|명예의 전당|비시즌 조정)/.test(x) || !st.teams.some(o => o !== t && x.includes(o.name))), A = news.filter(mine), B = news.filter(x => !mine(x));
+          return `<ul class="news">${A.map(li).join('') || '<li class="dim">우리 구단 변동 없음</li>'}</ul>${B.length ? `<details class="help"><summary>다른 구단 소식 ${B.length}건</summary><ul class="news">${B.map(li).join('')}</ul></details>` : ''}`; })()}
         <p class="dim">자유계약 시장 ${G.freeAgents(st).length}명 (경기 경험 없는 신인 ${rookies}명) · 개막 주는 이적 기간</p></div>
       <div>${patchCard() || (G.phaseOf(st) === 'summer' ? '<h3>밸런스 패치</h3><p class="dim">여름 개막에는 패치가 없습니다. 봄 시즌 중 패치가 그대로 이어집니다.</p>' : '<h3>개막 패치</h3><p class="dim">이번 개막에는 조정된 영웅이 없습니다.</p>')}</div></div>
+      ${goalLine(t)}
       ${sponsorCard()}
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button data-tab="market">이적시장 먼저 보기</button><button class="primary" data-act="closeOpening">${phaseLabel(st)} 시작 ▶</button></div></div>`;
   }
@@ -598,7 +618,7 @@
       const yr = (st.honors || []).filter(h => h.season === st.season);
       return banner + `<div class="panel"><h2>시즌 ${st.season} 결산</h2><h3>우리 구단</h3>${ourYear(st, t)}<h3>우승팀</h3>
         <div class="yr">${yr.map(h => { const c = G.team(st, h.champ); return `<div class="yr-i"><span class="dim">${KIND_LABEL[h.kind] || ''}</span>${c ? crest(c, 18, true) : ''}<b style="color:${c ? c.color : 'inherit'}">${esc(h.champName)}</b>${h.champ === t.id ? ' <span class="gold">우리</span>' : ''}</div>`; }).join('')}</div>
-        ${seasonAwards()}${expiringPanel()}
+        ${goalLine(t, true)}${seasonAwards()}${expiringPanel()}
         <p class="dim">비시즌: 전원 한 살 추가, 신인 FA 등장, 밸런스 패치. 계약이 끝난 선수는 다음 시즌 개막 주 이적 시장에 나옵니다. 다음 시즌은 봄 시즌부터 다시 시작하며, 이번 시즌 경기 다시보기는 지워집니다(기록과 순위는 남음).</p>
         ${app.online ? onlineStepBox() : '<button class="primary" data-act="newSeason">다음 시즌 시작</button>'}</div>` + honorsPanel();
     }
@@ -749,7 +769,7 @@
       <td>${sbar(p.condition)}</td><td class="gold">${p.salary}</td>${opts.order ? `<td>${(p.contract ?? 2) <= 1 ? '<span class="red">올해까지</span>' : `${p.contract}시즌`}</td>` : ''}<td>${top}</td>
       ${opts.order ? `<td><button data-act="up" data-id="${p.id}" ${i === 0 ? 'disabled' : ''}>▲</button> <button data-act="down" data-id="${p.id}">▼</button></td>` : ''}
       ${opts.club ? (() => { const no = G.transferBlock(app.st, human(), p), fee = G.transferFee(p, app.st); return `<td>${no ? `<span class="dim" style="font-size:11px">${(p.traits || []).includes('loyal') ? '원클럽맨' : '협상 불가'}</span>` : `<button class="${human().budget >= fee ? 'primary' : ''}" data-act="buy" data-id="${p.id}" ${G.marketOpen(app.st) ? '' : 'disabled'} title="이적 제안">이적 제안 ${fee.toLocaleString()}G<span style="display:block;font-size:11px;opacity:.85">계약 시 주급 ${G.salaryOf(p)}</span></button>`}</td>`; })() : ''}
-      ${opts.sign ? `<td><button class="primary" data-act="sign" data-id="${p.id}" ${G.marketOpen(app.st) ? '' : 'disabled'}>영입 ${G.signFee(p)}G<span style="display:block;font-size:11px;opacity:.85">계약 시 주급 ${G.salaryOf(p)}</span></button></td>` : ''}
+      ${opts.sign ? `<td><button class="primary" data-act="sign" data-id="${p.id}" ${G.marketOpen(app.st) ? '' : 'disabled'}>영입 ${G.signFee(p)}G<span style="display:block;font-size:11px;opacity:.85">계약 시 주급 ${G.salaryOf(p)}${G.faDiscount(p) < 1 ? ` · 몸값 −${Math.round((1 - G.faDiscount(p)) * 100)}%` : ''}</span></button></td>` : ''}
     </tr>`;
   }
   const playerHead = (extra = '', order = false) => `<tr>${order ? '<th></th>' : ''}<th>선수</th><th>나이</th><th title="익숙한 영웅 쪽. 어떤 영웅이든 맡을 수 있음">주 포지션</th><th>피지컬</th><th>판단력</th><th>팀워크</th><th>종합</th><th>잠재력</th><th>컨디션</th><th>주급</th>${order ? '<th>계약</th>' : ''}<th>주력 영웅(숙련)</th>${extra}</tr>`;
@@ -798,7 +818,35 @@
         <tr><td>경기 수당 <span class="dim">(세트마다 승 240 / 패 80)</span></td><td class="green">+80~240</td></tr>
         <tr><td>주급 <span class="dim">(${t.roster.length}명)</span></td><td class="red">−${pay}</td></tr>
         ${up ? `<tr><td>시설 유지비</td><td class="red">−${up}</td></tr>` : ''}
-        <tr class="sum"><td><b>고정 수입 − 고정 지출</b> <span class="dim">(경기 수당·보너스 제외)</span></td><td class="${net >= 0 ? 'green' : 'red'}"><b>${net >= 0 ? '+' : '−'}${Math.abs(net)}</b></td></tr></table></div>`;
+        <tr class="sum"><td><b>고정 수입 − 고정 지출</b> <span class="dim">(경기 수당·보너스 제외)</span></td><td class="${net >= 0 ? 'green' : 'red'}"><b>${net >= 0 ? '+' : '−'}${Math.abs(net)}</b></td></tr></table></div>` + forecastPanel(st, t, net);
+  }
+  // 예산 전망: 남은 정규 경기 수당은 이번 단계 승률로 어림, 시즌 말 재계약 비용, 최근 예산 추이
+  function forecastPanel(st, t, net) {
+    // 시즌 끝(천하제일전 종료)까지: 정규 시즌 경기 주에는 수당이 들어오고, 플레이오프·선발전·천하제일전처럼 우리 경기가 없을 수 있는 주는 고정 수지만 계산
+    const sp = G.sponsorOf(t), ph = G.phaseOf(st), reg = st.regLen || 10, PO = 3, QW = 6; // 플레이오프 3주, 선발전+천하제일전 약 6주
+    const split = G.isSplit(st);
+    const regLeft = split && !st.splitOver ? Math.max(0, reg - st.week) : 0;
+    const myRegLeft = split && !st.splitOver ? st.schedule.slice(st.week, reg).filter(r => r.some(m => m.includes(t.id))).length : 0;
+    const later = ph === 'spring' ? (st.splitOver ? 0 : PO) + reg + PO + QW : ph === 'summer' ? (st.splitOver ? 0 : PO) + QW : ph === 'qual' ? QW - 1 : Math.max(0, 5 - st.week);
+    const weeks = st.seasonOver ? 0 : regLeft + later, matches = myRegLeft + (ph === 'spring' ? reg : 0);
+    const wr = (t.w + t.l) ? t.w / (t.w + t.l) : 0.5, perMatch = Math.round(wr * (G.MATCH_PAY[0] + (sp.win || 0)) + (1 - wr) * G.MATCH_PAY[1]);
+    const end = t.budget + weeks * net + matches * perMatch;
+    const exp = t.roster.map(id => st.players[id]).filter(p => (p.contract ?? 2) <= 1);
+    const reFee = exp.reduce((a, p) => a + G.resignFee(p), 0), rePay = exp.reduce((a, p) => a + G.salaryOf(p) - p.salary, 0);
+    let broke = null; { let b = t.budget, m = matches; for (let w = 1; w <= weeks; w++) { b += net + (m > 0 ? perMatch : 0); m--; if (b < 0) { broke = w; break; } } } // 수당을 앞당겨 넣는 낙관적 어림이라 실제는 더 이를 수 있음
+    const h = [...(t.hist || []), t.budget].slice(-24), H = 52, W = 216, lo = Math.min(...h), hi = Math.max(...h), span = Math.max(1, hi - lo), X = i => h.length > 1 ? Math.round(i / (h.length - 1) * (W - 4)) + 2 : W / 2, Y = v => Math.round(H - 4 - (v - lo) / span * (H - 8));
+    const zero = lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#c8473b" stroke-width="1" stroke-dasharray="3 3"/>` : '';
+    const bars = zero + `<polyline fill="none" stroke="#f2c14e" stroke-width="2" points="${h.map((v, i) => `${X(i)},${Y(v)}`).join(' ')}"/>` + h.map((v, i) => i === h.length - 1 ? `<rect x="${X(i) - 2}" y="${Y(v) - 2}" width="4" height="4" fill="#f2c14e"/>` : '').join('');
+    return `<div class="panel"><h2>예산 전망</h2><div class="fc-grid">
+      <div><table class="fin">
+        <tr><td>지금 예산</td><td>${t.budget.toLocaleString()}</td></tr>
+        ${st.seasonOver ? `<tr><td colspan="2" class="dim">시즌이 끝났습니다. 한 주 고정 수지는 ${net >= 0 ? '+' : '−'}${Math.abs(net)}입니다.</td></tr>` : `<tr><td>시즌 끝까지 약 ${weeks}주 고정 수지 <span class="dim">(주 ${net >= 0 ? '+' : '−'}${Math.abs(net)}, 경기 없는 주 포함)</span></td><td class="${net >= 0 ? 'green' : 'red'}">${net >= 0 ? '+' : '−'}${Math.abs(weeks * net).toLocaleString()}</td></tr>
+        <tr><td>남은 정규 경기 ${matches}번 수당·보너스 <span class="dim">(지금 승률 ${Math.round(wr * 100)}%로 어림, 플레이오프 수당 제외)</span></td><td class="green">+${(matches * perMatch).toLocaleString()}</td></tr>
+        <tr class="sum"><td><b>시즌 끝 예상 예산</b> <span class="dim">(천하제일전 종료 시점)</span></td><td class="${end >= 0 ? 'green' : 'red'}"><b>${end.toLocaleString()}</b></td></tr>`}
+        ${exp.length ? `<tr><td>시즌 말 계약 만료 ${exp.length}명 모두 재계약하면 <span class="dim">(${exp.map(p => esc(p.name)).join(', ')})</span></td><td class="red">−${reFee.toLocaleString()}<span style="display:block;font-size:11px" class="dim">주급 ${rePay >= 0 ? '+' : '−'}${Math.abs(rePay)}/주</span></td></tr>` : ''}
+      </table>
+      ${broke ? `<p class="red">이대로면 약 ${broke}주 뒤 예산이 바닥납니다. 적자가 되면 선수 컨디션이 떨어지고, 비시즌에 빚이 남아 있으면 주급이 가장 높은 선수가 떠납니다.</p>` : ''}</div>
+      <div class="fc-hist"><span class="dim">최근 ${h.length}주 예산</span><span class="dim" style="font-size:11px">최고 ${hi.toLocaleString()} · 최저 ${lo.toLocaleString()}</span><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 예산 추이"><rect x="0" y="0" width="${W}" height="${H}" fill="rgba(255,255,255,.03)"/>${bars}</svg></div></div></div>`;
   }
 
   // ---------- 훈련 ----------
@@ -838,7 +886,7 @@
     const ps = st.teams.filter(t => t !== me && !t.human).flatMap(t => t.roster.map(id => st.players[id]))
       .filter(p => f === 'all' || p.role === f).sort((a, b) => G.overall(b) - G.overall(a));
     return `<div class="panel"><h2>다른 구단 선수</h2>
-      <details class="help"><summary>규칙</summary><p>이적료는 판매 구단이 받습니다. 계약이 많이 남았거나 21세 이하면 비싸고, 주전은 더 비쌉니다. 간판 선수, 잔류 고집 선수, 5명뿐인 팀의 선수는 팔지 않습니다. 영입하면 계약 2시즌.</p></details>
+      <details class="help"><summary>규칙</summary><p>이적료는 판매 구단이 받습니다. 계약이 많이 남았거나 21세 이하면 비싸고, 주전은 더 비쌉니다. 간판 선수, 원클럽맨 특성 선수, 5명뿐인 팀의 선수는 팔지 않습니다. 영입하면 계약 2시즌.</p></details>
       <div class="row" style="margin-bottom:8px">${[['all', '전체'], ...Object.keys(G.ROLES).map(r => [r, roleLabel(r)])].map(([k, l]) => `<button class="${f === k ? 'primary' : ''}" data-act="mkRole" data-id="${k}">${l}</button>`).join('')}</div>
       <div style="overflow:auto"><table>${playerHead('<th>이적료</th>')}${ps.map((p, i) => playerRow(p, i, { club: true })).join('')}</table></div></div>`;
   }
@@ -852,7 +900,7 @@
     const hrec = id => { const r = s.h && s.h[id]; return r ? `${r[1]}승 ${r[0] - r[1]}패` : ''; };
     const top = ms[0] && G.HERO_BY_ID[ms[0][0]];
     let action = '';
-    if (mine) action = `<button class="danger" data-act="release" data-id="${p.id}">${app.confirmRelease === p.id ? `정말 방출할까요? 위약금 ${G.releaseFee(p)}G · 한 번 더 누르기` : `방출 (위약금 ${G.releaseFee(p)}G)`}</button>${(p.contract ?? 2) <= 1 ? ` <button data-act="resign" data-id="${p.id}">재계약 ${G.resignFee(p)}G · 새 주급 ${G.salaryOf(p)}</button>` : ''}`;
+    if (mine) action = `<button class="danger" data-act="release" data-id="${p.id}">${app.confirmRelease === p.id ? `정말 방출할까요? 위약금 ${G.releaseFee(p)}G · 한 번 더 누르기` : `방출 (위약금 ${G.releaseFee(p)}G)`}</button>${(p.contract ?? 2) <= 1 ? ` <button data-act="resign" data-id="${p.id}" ${human().budget >= G.resignFee(p) ? '' : 'disabled'}>재계약 ${G.resignFee(p)}G · 새 주급 ${G.salaryOf(p)}${human().budget >= G.resignFee(p) ? '' : ' · 예산 부족'}</button>` : ''}`;
     else if (!p.teamId) action = `<button class="primary" data-act="sign" data-id="${p.id}" ${G.marketOpen(app.st) ? '' : 'disabled'}>영입 ${G.signFee(p)}G</button>`;
     else { const no = G.transferBlock(st, me, p); action = no ? `<span class="dim">${esc(no)}</span>` : `<button class="primary" data-act="buy" data-id="${p.id}" ${G.marketOpen(app.st) ? '' : 'disabled'}>이적 제안 ${G.transferFee(p, app.st).toLocaleString()}G · 계약 시 주급 ${G.salaryOf(p)}</button>`; }
     return `<div class="sys-ov pl-ov" data-act="closeOv"><div class="panel pcard" data-stop="1">
@@ -871,6 +919,7 @@
           <tr><td>이번 시즌</td><td>${s.games}</td><td>${s.k}/${s.d}/${s.a}</td><td>${kda(s)}</td><td>${s.mvp}</td></tr>
           <tr><td>통산${c.seasons ? ` <span class="dim">${c.seasons}시즌</span>` : ''}</td><td>${c.games + s.games}</td><td>${c.k + s.k}/${c.d + s.d}/${c.a + s.a}</td><td>${kda({ k: c.k + s.k, d: c.d + s.d, a: c.a + s.a })}</td><td>${c.mvp + s.mvp}</td></tr></table>
         ${titles ? `<p class="gold">결승 MVP ${titles}회</p>` : ''}
+        ${(() => { const aw = (app.st.awards || []).flatMap(a => [['mvp', '올해의 선수'], ['rookie', '신인왕'], ['kills', '최다 처치']].filter(([k]) => a[k] && a[k].id === p.id).map(([, l]) => `시즌 ${a.season} ${l}`)); return (p.hof ? '<p class="gold"><b>명예의 전당</b></p>' : '') + (aw.length ? `<p class="gold">${aw.join(' · ')}</p>` : ''); })()}
       </div><div>
         <h3>영웅 숙련 <span class="dim" style="font-size:11px">이번 시즌 전적</span></h3>
         <div class="pc-heroes">${ms.map(([id, v]) => { const h = G.HERO_BY_ID[id]; return h ? `<div class="pc-h">${glyph(h, 26)}<span class="pc-hn">${h.name}</span><span class="statbar" style="width:70px"><i style="width:${v}%;background:${G.ROLE_COLOR[h.role]}"></i></span><b>${Math.round(v)}</b><span class="dim">${hrec(id)}</span></div>` : ''; }).join('')}</div>
@@ -892,7 +941,7 @@
     const ps = Object.values(st.players).filter(p => p.teamId && !p.foreign && p.season.games >= minG)
       .sort((a, b) => (b.season.k + b.season.a) / Math.max(1, b.season.d) - (a.season.k + a.season.a) / Math.max(1, a.season.d)).slice(0, 10);
     const mine = st.results.filter(r => r.season === st.season && (r.a === human().id || r.b === human().id)).slice(-10).reverse();
-    return standingsPanel() + honorsPanel() + (mine.length ? `<div class="panel"><h2>우리 경기 다시보기</h2>${resultsList(mine)}</div>` : '') + `<div class="panel"><h2>일정</h2><div style="overflow:auto"><table>${sched}</table></div></div>
+    return standingsPanel() + honorsPanel() + recordsPanel() + (mine.length ? `<div class="panel"><h2>우리 경기 다시보기</h2>${resultsList(mine)}</div>` : '') + `<div class="panel"><h2>일정</h2><div style="overflow:auto"><table>${sched}</table></div></div>
       <div class="panel"><h2>KDA 상위 선수 <span class="dim" style="font-size:12px">${minG}경기 이상</span></h2><table><tr><th>선수</th><th>구단</th><th>경기</th><th>K/D/A</th><th>KDA</th><th>MVP</th></tr>
       ${ps.length ? '' : '<tr><td colspan="6" class="dim">첫 경기가 끝나면 집계됩니다.</td></tr>'}${ps.map(p => `<tr><td><a class="pname" data-act="player" data-id="${p.id}">${esc(p.name)}</a></td><td>${esc(G.team(st, p.teamId).name)}</td><td>${p.season.games}</td><td>${p.season.k}/${p.season.d}/${p.season.a}</td><td>${((p.season.k + p.season.a) / Math.max(1, p.season.d)).toFixed(2)}</td><td>${p.season.mvp}</td></tr>`).join('')}</table></div>`;
   }
@@ -912,7 +961,7 @@
       return `<tr><td>${glyph(h, 24)} <b>${h.name}</b> <span class="dim" style="font-size:12px">${h.title || ''}</span></td><td>${roleBadge(h.role)}</td><td>${o.picks}</td><td>${o.bans}</td><td>${wr === null ? '-' : wr + '%'}</td><td>${pm ? `<span class="${pm > 1 ? 'green' : 'red'}">×${pm}</span>` : '-'}</td></tr>`;
     }).join('');
     return `<div class="panel"><h2>영웅 도감 <span class="dim" style="font-size:12px">${G.HEROES.length}명 · 시즌 ${st.season} ${games}경기 기준</span></h2>${byRole}
-      <details class="help"><summary>픽·밴 순위표</summary><p class="dim">밸런스 패치는 시즌 중간(봄 5주차)과 비시즌에 있습니다. 표본이 충분한 영웅 중 승률이 높으면 너프, 낮으면 버프하고, 폭은 승률이 벗어난 만큼(3~12%)입니다.</p>
+      <details class="help"><summary>픽·밴 순위표</summary><p class="dim">밸런스 패치는 봄·여름 정규 시즌 중간(5주차)과 비시즌에 있습니다. 표본이 충분한 영웅 중 승률이 높으면 너프, 낮으면 버프하고, 폭은 승률이 벗어난 만큼(3~12%)이고 공격·스킬 위력, 체력, 스킬 대기시간, 기절 시간에 함께 걸립니다.</p>
       <table><tr><th>영웅</th><th>역할</th><th>픽</th><th>밴</th><th>승률</th><th>패치</th></tr>${statRows}</table></details></div>`;
   }
 
