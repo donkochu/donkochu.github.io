@@ -1,5 +1,5 @@
 rules_version = '2';
-// 칼날다리 리그 온라인 규칙 (v2)
+// 칼날다리 리그 온라인 규칙 (리그 v3: 3대3. v2 = v0.20 5대5 리그는 방장이 v3으로 옮기기만 할 수 있음)
 // - 리그 상태(state)는 방장만 쓴다. 방장도 주차(clock)를 하나 올릴 때만 상태를 바꿀 수 있고, 마감(deadline)이 지나야 올릴 수 있다.
 // - 멤버는 자기 이름으로 된 '행동'(acts: 영입·방출·훈련 등)만 남긴다. 모든 사람이 같은 규칙으로 행동을 상태에 적용하므로 남의 구단이나 결과를 고칠 수 없다.
 // - 밴픽·전술(prep)은 마감 전에는 본인만 읽고 쓸 수 있다. 방장이 마감을 확정하면(closedClock = clock) 아무도 못 바꾸고 멤버 모두가 읽을 수 있다.
@@ -19,7 +19,7 @@ service cloud.firestore {
 
       // 방장: 멤버 추가 불가(줄이기 = 내보내기만), 방장 자리는 멤버에게만 넘길 수 있음
       function ownerBase() {
-        return isOwner() && d().v == 2
+        return isOwner() && old().v == 3 && d().v == 3
           && d().owner in d().members
           && old().members.keys().hasAll(d().members.keys());
       }
@@ -42,8 +42,12 @@ service cloud.firestore {
           && d().closedClock == old().closedClock
           && d().deadline is timestamp && d().deadline > request.time;
       }
+      // 방장: v0.20(5대5) 리그를 새 버전으로 옮김. 버전 표시만 바꾸고 상태·주차·마감은 그대로(되돌리기 불가)
+      function ownerUpgrade() {
+        return isOwner() && old().v == 2 && d().v == 3 && changed().hasOnly(['v']);
+      }
       function joinUpdate() {
-        return !isMember()
+        return !isMember() && old().v == 3
           && changed().hasOnly(['members', 'names'])
           && d().members.diff(old().members).affectedKeys().hasOnly([me()])
           && d().members[me()] == true
@@ -68,24 +72,24 @@ service cloud.firestore {
       allow get: if signedIn();
       allow list: if false;
       allow create: if signedIn()
-        && d().owner == me() && d().v == 2
+        && d().owner == me() && d().v == 3
         && d().members.keys().hasOnly([me()]) && d().members[me()] == true
         && d().clock == 0 && d().closedClock == -1 && d().deadline is timestamp
         && d().state is string;
       allow update: if signedIn()
-        && ((ownerBase() && (ownerSameClock() || ownerAdvance())) || joinUpdate() || leaveUpdate() || takeoverUpdate());
+        && ((ownerBase() && (ownerSameClock() || ownerAdvance())) || ownerUpgrade() || joinUpdate() || leaveUpdate() || takeoverUpdate());
       allow delete: if signedIn() && resource.data.owner == me();
 
       // 멤버의 행동 기록: 만들기만 가능(고치기·지우기 불가)
       match /acts/{aid} {
         allow read: if signedIn() && me() in leagueOf(lid).members;
         allow create: if signedIn()
-          && me() in leagueOf(lid).members
+          && me() in leagueOf(lid).members && leagueOf(lid).v == 3
           && request.resource.data.keys().hasOnly(['by', 'at', 'clock', 'type', 'args'])
           && request.resource.data.by == me()
           && request.resource.data.at == request.time
           && request.resource.data.clock == leagueOf(lid).clock
-          && request.resource.data.type in ['join', 'ready', 'sign', 'release', 'resign', 'buy', 'facUp', 'sponsor', 'move', 'train', 'color']
+          && request.resource.data.type in ['join', 'ready', 'sign', 'release', 'resign', 'buy', 'facUp', 'sponsor', 'move', 'train', 'color', 'rename']
           && (request.resource.data.type == 'join' || (request.time < leagueOf(lid).deadline && leagueOf(lid).closedClock != leagueOf(lid).clock))
           && request.resource.data.args is map && request.resource.data.args.size() <= 4;
         allow update, delete: if false;
@@ -98,7 +102,9 @@ service cloud.firestore {
         allow create, update: if signedIn() && u == me()
           && me() in leagueOf(lid).members
           && request.time < leagueOf(lid).deadline && leagueOf(lid).closedClock != leagueOf(lid).clock
-          && request.resource.data.keys().hasOnly(['bans', 'picks', 'tactic', 'at'])
+          && request.resource.data.keys().hasOnly(['bans', 'picks', 'tactic', 'at', 'clock', 'absent'])
+          && (!('clock' in request.resource.data) || request.resource.data.clock is int)
+          && (!('absent' in request.resource.data) || request.resource.data.absent in ['last', 'ai'])
           && request.resource.data.bans is list && request.resource.data.bans.size() <= 3
           && request.resource.data.picks is list && request.resource.data.picks.size() <= 8
           && request.resource.data.tactic is string && request.resource.data.tactic.size() <= 20;

@@ -90,15 +90,15 @@
   // ---- 선수 특성 (경기·성장에 영향) ----
   G.TRAITS = {
     // 전투
-    teamfight:  { cat: '전투', label: '한타 장인', desc: '주변에 적 영웅이 3명 이상이면 피해 +8%' },
-    clutch:     { cat: '전투', label: '클러치',   desc: '체력 35% 미만일 때 피해 +12%' },
+    teamfight:  { cat: '전투', label: '한타 장인', desc: '주변에 적 영웅이 3명 이상이면 피해 +8%', rare: true },
+    clutch:     { cat: '전투', label: '클러치',   desc: '체력 35% 미만일 때 피해 +12%', rare: true },
     siege:      { cat: '전투', label: '공성 전문', desc: '포탑·코어 피해 +25%' },
     hunter:     { cat: '전투', label: '마무리',   desc: '체력 30% 미만 적 영웅에게 피해 +12%' },
     caster:     { cat: '전투', label: '스킬 장인', desc: '스킬 재사용 대기시간 -12%' },
-    duelist:    { cat: '전투', label: '솔로킬 장인', desc: '주변에 아군 영웅이 없을 때 적 영웅에게 피해 +15%' },
+    duelist:    { cat: '전투', label: '솔로킬 장인', desc: '주변에 아군 영웅이 없을 때 적 영웅에게 피해 +15%', rare: true },
     earlygame:  { cat: '전투', label: '초반 강자', desc: '경기 시작 8분까지 피해 +10%' },
     lategame:   { cat: '전투', label: '후반 캐리', desc: '경기 10분 이후 피해 +10%' },
-    comeback:   { cat: '전투', label: '역전의 명수', desc: '팀 킬이 3 이상 뒤질 때 피해 +10%' },
+    comeback:   { cat: '전투', label: '역전의 명수', desc: '팀 처치가 3 이상 뒤질 때 피해 +10%' },
     sturdy:     { cat: '전투', label: '맷집',     desc: '받는 피해 -5%' },
     healer:     { cat: '전투', label: '치유 손길', desc: '주는 회복·보호막 +25%' },
     swift:      { cat: '전투', label: '날쌘 발',   desc: '이동 속도 +3%' },
@@ -106,19 +106,19 @@
     farmer:     { cat: '전투', label: '파밍 장인', desc: '미니언 처치 골드 +50%' },
     // 판단·팀
     survivor:   { cat: '판단', label: '생존왕',   desc: '조금 더 일찍 후퇴해 덜 죽음' },
-    shotcaller: { cat: '판단', label: '오더',     desc: '살아 있는 동안 팀 전체 피해 +4%' },
-    specialist: { cat: '판단', label: '원챔 장인', desc: '숙련도 80 이상 영웅으로 출전하면 실력 +6%' },
+    shotcaller: { cat: '판단', label: '오더',     desc: '살아 있는 동안 팀 전체 피해 +4%', rare: true },
+    specialist: { cat: '판단', label: '원챔 장인', desc: '숙련도 80 이상 영웅으로 출전하면 실력 +6%', rare: true },
     flexible:   { cat: '판단', label: '만능형',   desc: '안 해본 영웅도 기본 숙련도 40 (보통 25)' },
     // 멘탈·관리
     steady:     { cat: '멘탈', label: '강철 멘탈', desc: '경기 출전 시 컨디션이 절반만 떨어짐' },
-    leader:     { cat: '멘탈', label: '리더십',   desc: '같이 출전한 동료의 컨디션 하락 -2' },
-    veteran:    { cat: '멘탈', label: '노련함',   desc: '27세 이후 능력치 하락이 절반' },
+    leader:     { cat: '멘탈', label: '리더십',   desc: '같이 출전한 동료의 컨디션 하락 -2', rare: true },
+    veteran:    { cat: '멘탈', label: '노련함',   desc: '노쇠기 능력치 하락이 절반' },
     // 성장·계약
     grower:     { cat: '성장', label: '노력파',   desc: '훈련 성장량 +40%' },
-    mentor:     { cat: '성장', label: '멘토',     desc: '같은 팀 22세 이하 선수의 훈련 성장량 +15%' },
+    mentor:     { cat: '성장', label: '멘토',     desc: '같은 팀 22세 이하 선수의 훈련 성장량 +15%', rare: true },
     loyal:      { cat: '계약', label: '원클럽맨', desc: '주급 -20%, 다른 구단의 이적 제안을 거절' },
     // 나쁜 특성
-    tilt:       { cat: '멘탈', label: '유리 멘탈', desc: '킬 수가 5 이상 뒤지면 피해 -8%', bad: true },
+    tilt:       { cat: '멘탈', label: '유리 멘탈', desc: '처치 수가 5 이상 뒤지면 피해 -8%', bad: true },
     choke:      { cat: '멘탈', label: '새가슴',   desc: '체력 35% 미만일 때 피해 -10%', bad: true },
     slowstart:  { cat: '전투', label: '슬로 스타터', desc: '경기 시작 5분까지 피해 -10%', bad: true },
     greedy:     { cat: '판단', label: '욕심쟁이', desc: '후퇴가 늦어 자주 끊김', bad: true },

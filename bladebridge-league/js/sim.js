@@ -10,8 +10,18 @@
   ];
   const WAVE_EVERY = 300, ITEM_COST = 450, ITEM_MAX = 6;
   G.TPS = TPS; G.MAP = MAP;
+  // 3대3(12-13 확정): 전장 1050·구조물 체력 0.7배 → 평균 9.8분(tools/arena3.js). 5명 경기(예전 기록)는 1200·1배
+  // 3대3 형식(12-14 개발자 시험 빌드): 능력 켬, 구조물 사거리 판정 = 사거리 + 대상 반지름, 포탑 +10, 코어 185(GPT 4·5차). 5명 경기는 예전 그대로
+  // 예전: G.FORMAT = G.FORMAT || { 3: { rv: '3v3-k2-1214', W: 1050, structHp: 0.6, abil: 1, structEdge: true, structAdd: 10, coreRange: 185, ai2: 1, meleeSpd: 1.05, chaseDR: 0.75, rangedStruct: 0.75 } }; // rv = 규칙 버전(다시보기 구분용). K2안(GPT 6차): 근접 이속+5%·추격 AI·접근 중 원거리 피해 -25%·원거리 구조물 피해 -25%·구조물 체력 0.6
+  G.FORMAT_K2 = { rv: '3v3-k2-1214', W: 1050, structHp: 0.6, abil: 1, structEdge: true, structAdd: 10, coreRange: 185, ai2: 1, meleeSpd: 1.05, chaseDR: 0.75, rangedStruct: 0.75 }; // v0.30 RC1 형식(예전 다시보기는 rec.fm 으로 이 규칙 그대로)
+  // 12-14 개발자 21개 개편 P0(BO3 단축 경기): 진영당 포탑1+넥서스1, 우물 없음, 영웅별 작은 자연 회복(GPT 27차 역할별 초당 %), 회복 발판 2개(첫 45초·재생성 60초·15%),
+  // 후반 압박 4분+15%/5분+35%/6분+60%/7분+100%, 공성 판단 체력별 인원·인원 우세 1, 후퇴는 근처 적 없으면 3초 뒤 끝, 넥서스 공격력 60, 제한 8분.
+  // 측정(tools/bo3/measure.js 1000): 평균 4.42분(기존 10.86의 41%)·중앙 4.32·p90 7.69·시간 종료 8.6%·블루 46.9%·전술 47.5~53%
+  G.FORMAT_BO3 = {"rv": "3v3-bo3-1214", "duo": 1, "W": 900, "towerX": 360, "maxMin": 8, "wave": 250, "respawn0": 140, "respawnPerMin": 45, "noWell": 1, "selfRegen": {"TANK": 0.1, "FIGHTER": 0.08, "ASSASSIN": 0.055, "MARKSMAN": 0.045, "MAGE": 0.045, "SUPPORT": 0.06, "base": 0.06}, "pads": {"x": [470, 730], "r": 22, "area": 130, "heal": 0.15, "cd": 600, "first": 450}, "padSeek": 0.5, "retreatExit": 0.7, "retreatCalm": 30, "structHp": 0.65, "coreAtk": 60, "mStruct": 2, "pushAdv": 1, "advHp": "step", "siegeSteps": [[4, 1.15], [5, 1.35], [6, 1.6], [7, 2]], "calmR": 250, "abil": 1, "structEdge": true, "structAdd": 10, "coreRange": 185, "ai2": 1, "meleeSpd": 1.05, "chaseDR": 0.75, "rangedStruct": 0.75};
+  G.FORMAT = G.FORMAT || { 3: G.FORMAT_BO3 }; // 새 경기는 BO3 형식. 예전 형식 = G.FORMAT_K2 (옛 줄은 아래 주석)
   G.TUNE = G.TUNE || { respawn0: 150, respawnPerMin: 60, heroDmg: 0.85 }; // 경기 템포 조정값
 
+  const advStep = p => p >= 0.6 ? 1 : p >= 0.3 ? 0.7 : p >= 0.1 ? 0.4 : 0.2; // GPT 27차: 공성 판단용 체력별 인원 평가(전투 능력과 무관)
   function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
   function clampY(y) { return Math.max(MAP.CY - MAP.HALF, Math.min(MAP.CY + MAP.HALF, y)); }
 
@@ -28,18 +38,30 @@
         spec: s, idx: i, dir: i === 0 ? 1 : -1, kills: 0, towers: 0,
         tactic: G.TACTICS[s.tactic] || G.TACTICS.balanced,
       }));
+      // 경기 형식(인원)별 전장 길이·구조물 체력. 5명(예전 기록 다시보기)은 1200·1배 그대로
+      const nP = Math.max(specA.picks.length, specB.picks.length), FM = opts.fm || (G.FORMAT && G.FORMAT[nP]) || { W: 1200, structHp: 1 }; // opts.fm: 다시보기는 기록된 형식 그대로
+      MAP.W = FM.W; this.fm = FM;
       for (let t = 0; t < 2; t++) {
-        for (const d of STRUCT_DEF) {
+        for (const d0 of STRUCT_DEF) {
+          // 12-14 개편(fm.duo): 진영마다 포탑 1 + 넥서스 1. 포탑 자리·체력은 형식에서. 예전 형식은 3개 그대로
+          if (FM.duo && d0.kind === 'inner') continue;
+          const d = FM.duo ? { ...d0, x: d0.kind === 'core' ? (FM.coreX ?? d0.x) : FM.towerX, hp: d0.kind === 'core' ? (FM.coreHp ?? d0.hp) : (FM.towerHp ?? d0.hp), atk: d0.kind === 'core' ? (FM.coreAtk ?? d0.atk) : (FM.towerAtk ?? d0.atk) } : d0;
           this.add({
             type: 'struct', kind: d.kind, order: d.order, team: t,
-            x: t === 0 ? d.x : MAP.W - d.x, y: MAP.CY, r: d.r,
-            hp: d.hp, maxHp: d.hp, atk: d.atk, range: d.range, as: 10, atkT: 0, armor: 30,
+            x: t === 0 ? Math.round(d.x * MAP.W / 1200) : MAP.W - Math.round(d.x * MAP.W / 1200), y: MAP.CY, r: d.r, // 전장 길이를 바꾸면 구조물도 같은 비율로(1200이면 예전과 같음)
+            hp: Math.round(d.hp * FM.structHp), maxHp: Math.round(d.hp * FM.structHp), atk: d.atk, range: d.range, as: 10, atkT: 0, armor: 30,
             target: null, stack: 0,
           });
         }
         this.teams[t].spec.picks.forEach((p, i) => this.addHero(t, p, i));
       }
       this.heroes = this.units.filter(u => u.type === 'hero');
+      // 경기 시간·웨이브·부활(형식에 있으면 그것, 없으면 예전 상수 → 예전 다시보기 그대로)
+      this.pushAdv = FM.pushAdv ?? 2; this.advR = FM.advR ?? 1; this.advHp = FM.advHp || 0; // 공성 판단: 살아있는 인원 차가 pushAdv 이상이면 구조물로
+      this.maxTicks = FM.maxMin ? Math.round(FM.maxMin * 60 * TPS) : MAX_TICKS;
+      this.waveEvery = FM.wave || WAVE_EVERY; this.itemCost = FM.itemCost || ITEM_COST;
+      // 회복 발판(fm.pads): 외길 양쪽에 1개씩. 활성 발판을 먼저 밟은 영웅 쪽 팀의 근처 영웅이 회복
+      this.pads = FM.pads ? FM.pads.x.map((x, i) => ({ i, x: Math.round(x * MAP.W / 1200), y: MAP.CY, readyAt: FM.pads.first, side: i === 0 ? 0 : 1 })) : null;
       if (G.synergyOf) for (let t = 0; t < 2; t++) { const hs = this.heroes.filter(h => h.team === t), sy = G.synergyOf(hs.map(h => h.def.id)); for (const h of hs) h.syn = 1 + (G.SYN_K || 0) * (sy[h.def.id] || 0); }
     }
 
@@ -63,7 +85,7 @@
       if (tr.includes('erratic')) perf *= 0.92 + this.rng() * 0.16;
       const u = this.add({
         type: 'hero', team: t, def, role, player: p, slot, perf,
-        x: this.baseX(t) + (t ? -1 : 1) * (slot % 2) * 18, y: MAP.CY + (slot - 2) * 30, r: 12,
+        x: this.baseX(t) + (t ? -1 : 1) * (slot % 2) * 18, y: MAP.CY + (slot - (this.teams[t].spec.picks.length - 1) / 2) * 30, r: 12,
         baseHp: Math.round(hs.hp * hpM), baseAtk: hs.atk * perf, hp: Math.round(hs.hp * hpM), maxHp: Math.round(hs.hp * hpM), pm: pp, atk: hs.atk * perf,
         range: hs.range, as: hs.as, armor: hs.armor, spd: hs.spd, atkT: 0,
         skillT: 30 + Math.floor(this.rng() * 40), stun: 0, shield: 0, shieldT: 0,
@@ -72,28 +94,34 @@
         target: null, retargetT: 0, hitBy: {}, aggroT: -999,
         st: { k: 0, d: 0, a: 0, dmg: 0, heal: 0, gold: 0 },
       });
-      u.homeY = MAP.CY + (slot - 2) * 28;
+      u.homeY = MAP.CY + (slot - (this.teams[t].spec.picks.length - 1) / 2) * 28; // 5명이면 예전과 같은 자리(다시보기 호환), 3명이면 -1·0·+1
       if (tr.includes('swift')) u.spd *= 1.03;
+      if (this.fm && this.fm.meleeSpd && u.range < 100) u.spd *= this.fm.meleeSpd; // 3대3 역할 구조(K안): 근접 이속
       if (tr.includes('shotcaller') && !this.teams[t].caller) this.teams[t].caller = u;
       return u;
     }
 
-    baseX(t) { return t === 0 ? 120 : MAP.W - 120; }
+    baseX(t) { const b = Math.round(120 * MAP.W / 1200); return t === 0 ? b : MAP.W - b; }
     // 살아있는 아군 수 - 적군 수
-    adv(t) { let n = 0; for (const h of this.heroes) if (!h.dead) n += h.team === t ? 1 : -1; return n; }
+    adv(t) { let n = 0; const w = this.advR, k = this.advHp; for (const h of this.heroes) if (!h.dead) n += (h.team === t ? 1 : -1) * (k ? (k === 'step' ? advStep(h.hp / h.maxHp) : Math.max(0.2, Math.min(1, h.hp / h.maxHp * k))) : w !== 1 && h.retreating ? w : 1); return n; } // fm.advHp: 체력 비율×k 로 센 인원(체력 낮은 영웅은 덜 셈) // fm.advR: 후퇴 중 영웅을 몇 명으로 셀지(예전 1)
     enemies(t) { return this.units.filter(u => u.alive && u.team !== t && !u.dead); }
     vulnerable(s) {
       if (s.type !== 'struct') return true;
       return !this.units.some(o => o.type === 'struct' && o.alive && o.team === s.team && o.order < s.order);
     }
 
+    // 코어 사거리 시험값 G.CORE_RANGE(12-14 GPT: 185, 천둥 179+코어 반지름 26 > 코어 도달 202 해소). 꺼져 있으면 180
+    // 구조물 사거리 판정(12-14 시험): G.STRUCT_EDGE 가 켜지면 영웅 공격과 같은 기준(사거리 + 대상 반지름). 꺼져 있으면 예전 중심 거리
+    // 형식(fm)에 규칙이 있으면 그것을 쓰고(다시보기도 기록된 형식 그대로), 없으면 시험용 전역값
+    sReach(s, u) { const fm = this.fm || {}, core = fm.coreRange ?? G.CORE_RANGE, edge = fm.structEdge ?? G.STRUCT_EDGE;
+      return (s.kind === 'core' && core ? core : s.range) + (fm.structAdd ?? (G.STRUCT_RANGE_ADD || 0)) + (edge ? (u ? u.r || 0 : 12) : 0); }
     // 적 포탑 사거리 안이면서 아군 미니언이 탱킹해주지 않으면 위험
     safeAt(team, x, y) {
       for (const s of this.units) {
         if (s.type !== 'struct' || !s.alive || s.team === team) continue;
         const d = Math.sqrt((s.x - x) ** 2 + (s.y - y) ** 2);
-        if (d <= s.range + 8) {
-          const tanked = this.units.some(m => m.type === 'minion' && m.alive && m.team === team && dist(m, s) <= s.range);
+        if (d <= this.sReach(s, null) + 8) {
+          const tanked = this.units.some(m => m.type === 'minion' && m.alive && m.team === team && dist(m, s) <= this.sReach(s, m));
           if (!tanked) return false;
         }
       }
@@ -106,7 +134,7 @@
       this.tick++;
       if (this.tick % 300 === 0) (this.goldLog = this.goldLog || []).push(Math.round(this.heroes.reduce((a, h) => a + (h.team ? -h.st.gold : h.st.gold), 0))); // 30초마다 골드 차(블루 기준)
       while (this.pendingTactics.length && this.pendingTactics[0].tick <= this.tick) { const c = this.pendingTactics.shift(); this.applyTactic(c.team, c.tactic); }
-      if ((this.tick - 30) % WAVE_EVERY === 0 && this.tick >= 30) this.spawnWave();
+      if ((this.tick - 30) % this.waveEvery === 0 && this.tick >= 30) this.spawnWave();
       for (const u of this.units) {
         if (!u.alive) continue;
         if (u.type === 'hero') this.heroStep(u);
@@ -114,10 +142,13 @@
         else this.structStep(u);
         if (this.ended) break;
       }
+      if (this.pads && !this.ended) this.padStep();
+      if (this.fm.siegeSteps && this.tick % 600 === 0) { const st = this.fm.siegeSteps.find(([mn]) => mn * 600 === this.tick); // 후반 압박 단계 시작(연출·기록 전용)
+        if (st) { const pc = Math.round((st[1] - 1) * 100); this.events.push({ k: 'siege', mul: st[1], first: st === this.fm.siegeSteps[0] }); this.feed.push({ t: this.tick, team: -1, text: `${st === this.fm.siegeSteps[0] ? '결전의 시간' : '압박 강화'}: 구조물이 받는 피해 +${pc}%`, big: true }); } }
       if (this.tick % 20 === 0) this.units = this.units.filter(u => u.alive);
       this.fx = this.fx.filter(f => --f.ttl > 0);
       if (this.events.length > 400) this.events.splice(0, 200); // 화면이 안 읽으면 버림 (연출 전용)
-      if (!this.ended && this.tick >= MAX_TICKS) this.timeUp();
+      if (!this.ended && this.tick >= this.maxTicks) this.timeUp();
     }
 
     applyTactic(team, key) {
@@ -162,7 +193,7 @@
     run() { while (!this.ended) this.step(); return this.result(); }
 
     spawnWave() {
-      const wave = Math.floor(this.tick / WAVE_EVERY);
+      const wave = Math.floor(this.tick / 300); // 30초마다 3% (웨이브 간격과 무관, 예전 300 이면 같음)
       const scale = 1 + wave * 0.03;
       for (let t = 0; t < 2; t++) {
         const dir = this.teams[t].dir, x0 = this.baseX(t) + dir * 10;
@@ -184,7 +215,14 @@
       if (src && src.type === 'hero') amount *= this.traitMul(src, dst);
       if (src && src.type === 'hero' && dst.type === 'hero' && G.COUNTER) amount *= 1 + (G.COUNTER_K || 0) * (G.COUNTER[src.def.id]?.[dst.def.id] || 0);
       if (src && src.syn) amount *= src.syn;
+      if (dst.type === 'struct' && this.fm) { // 12-14 개편: 미니언의 구조물 피해 배수(fm.mStruct), 후반 압박(fm.siegeUp: at 틱부터 1분마다 구조물 받는 피해 +perMin)
+        if (this.fm.mStruct && src && src.type === 'minion') amount *= this.fm.mStruct;
+        const su = this.fm.siegeUp; if (su && this.tick > su.at) amount *= 1 + (this.tick - su.at) / 600 * su.perMin;
+        const ss = this.fm.siegeSteps; if (ss) amount *= this.siegeMul(); }
       if (this.hasTrait(dst, 'sturdy')) amount *= 0.95;
+      if (this.fm && src && src.type === 'hero' && src.range >= 100) { // K안: 근접이 영웅을 쫓는 중(사거리 밖)이면 원거리 피해 감소 / 원거리 영웅의 구조물 피해 감소
+        if (this.fm.chaseDR && dst.type === 'hero' && dst.range < 100 && dst.target && dst.target.type === 'hero' && !dst.target.dead && Math.hypot(dst.x - dst.target.x, dst.y - dst.target.y) > dst.range + (dst.target.r || 0)) amount *= this.fm.chaseDR;
+        if (this.fm.rangedStruct && dst.type === 'struct') amount *= this.fm.rangedStruct; }
       // 팀워크 = 연계 피해: 같은 적을 함께 노리는 아군 수만큼(최대 2) 팀워크 50 기준으로 더하거나 뺌
       if (src && src.type === 'hero' && dst.type === 'hero' && src.player) { let fo = 0; for (const a of this.heroes) if (a !== src && !a.dead && a.team === src.team && a.target === dst) fo++;
         if (fo) amount *= 1 + Math.min(2, fo) * ((src.player.team ?? 50) - 50) * (G.TUNE.teamK ?? 0.004); }
@@ -195,10 +233,10 @@
       dst.hitT = this.tick; // 연출용
       if (src && src.type === 'hero' && dst.type !== 'minion' && dmg >= 80) this.events.push({ k: 'dmg', x: dst.x, y: dst.y, v: Math.round(dmg), team: src.team });
       if (src && src.type === 'hero') {
-        if (dst.type === 'hero') { src.st.dmg += dmg; dst.hitBy[src.id] = this.tick; }
+        if (dst.type === 'hero') { src.st.dmg += dmg; dst.hitBy[src.id] = this.tick; dst.st.taken = (dst.st.taken || 0) + dmg; } // taken = 받은 피해(결과 화면용, 시뮬에는 안 씀)
         if (dst.type === 'hero') {
           // 적 구조물 사거리 안에서 적 영웅을 때리면 포탑 어그로
-          for (const s of this.units) if (s.type === 'struct' && s.alive && s.team !== src.team && dist(s, src) <= s.range) src.aggroT = this.tick;
+          for (const s of this.units) if (s.type === 'struct' && s.alive && s.team !== src.team && dist(s, src) <= this.sReach(s, src)) src.aggroT = this.tick;
         }
       }
       if (dst.hp <= 0) this.kill(src, dst);
@@ -213,8 +251,8 @@
 
     giveGold(h, g) {
       h.gold += g; h.st.gold += g;
-      while (h.itemLv < ITEM_MAX && h.gold >= ITEM_COST) {
-        h.gold -= ITEM_COST; h.itemLv++;
+      while (h.itemLv < ITEM_MAX && h.gold >= this.itemCost) {
+        h.gold -= this.itemCost; h.itemLv++;
         const pct = h.hp / h.maxHp;
         h.maxHp = h.baseHp * (1 + 0.09 * h.itemLv); h.hp = h.maxHp * pct;
         h.atk = h.baseAtk * (1 + 0.09 * h.itemLv);
@@ -224,7 +262,7 @@
     kill(src, dst) {
       if (dst.type === 'hero') {
         dst.dead = true; dst.hp = 0; dst.st.d++; dst.shield = 0; dst.retreating = false; dst.target = null;
-        dst.respawnAt = this.tick + (G.TUNE.respawn0) + Math.floor(this.tick / 600) * (G.TUNE.respawnPerMin);
+        const fm = this.fm || {}; dst.respawnAt = this.tick + (fm.respawn0 ?? G.TUNE.respawn0) + Math.floor(this.tick / 600) * (fm.respawnPerMin ?? G.TUNE.respawnPerMin);
         let killer = src && src.type === 'hero' ? src : null;
         const assists = [];
         let lastT = -1;
@@ -263,9 +301,9 @@
         for (const h of this.heroes) if (h.team === kt) this.giveGold(h, 150);
         this.fx.push({ kind: 'boom', x: dst.x, y: dst.y, ttl: 30 });
         this.events.push({ k: 'struct', kind: dst.kind, team: kt, x: dst.x, y: dst.y });
-        const nm = dst.kind === 'core' ? '코어' : dst.kind === 'inner' ? '2차 포탑' : '1차 포탑';
+        const nm = dst.kind === 'core' ? (this.fm && this.fm.duo ? '넥서스' : '코어') : this.fm && this.fm.duo ? '포탑' : dst.kind === 'inner' ? '2차 포탑' : '1차 포탑';
         this.feed.push({ t: this.tick, team: kt, text: `${this.teams[kt].spec.name}, ${this.teams[dst.team].spec.name}의 ${nm} 파괴`, big: true });
-        if (dst.kind === 'core') this.end(kt, '코어 파괴');
+        if (dst.kind === 'core') this.end(kt, this.fm && this.fm.duo ? '넥서스 파괴' : '코어 파괴');
       }
     }
 
@@ -308,8 +346,8 @@
       if (tgt.type === 'struct') a *= isHero ? 2.6 : 3;
       if (isHero && tgt.type === 'minion') a *= 0.7;
       const ranged = u.range > 80;
-      if (ranged || u.type === 'struct') this.fx.push({ kind: 'shot', x1: u.x, y1: u.y, x2: tgt.x, y2: tgt.y, ttl: 4, team: u.team, big: u.type === 'struct' });
-      else this.fx.push({ kind: 'slash', x: tgt.x, y: tgt.y, ttl: 3, team: u.team });
+      if (ranged || u.type === 'struct') this.fx.push({ kind: 'shot', x1: u.x, y1: u.y, x2: tgt.x, y2: tgt.y, ttl: 4, team: u.team, big: u.type === 'struct', s: u.id, d: tgt.id }); // s·d = 화면 분산 보정용(연출 전용)
+      else this.fx.push({ kind: 'slash', x: tgt.x, y: tgt.y, ttl: 3, team: u.team, d: tgt.id });
       this.damage(u, tgt, a);
       return true;
     }
@@ -318,15 +356,15 @@
     structStep(s) {
       if (s.atkT > 0) s.atkT--;
       let t = s.target;
-      if (t && (!t.alive || t.dead || dist(s, t) > s.range)) { t = null; s.stack = 0; }
+      if (t && (!t.alive || t.dead || dist(s, t) > this.sReach(s, t))) { t = null; s.stack = 0; }
       // 어그로: 사거리 안에서 아군 영웅을 공격한 적 영웅
-      const aggro = this.heroes.find(h => !h.dead && h.team !== s.team && this.tick - h.aggroT < 20 && dist(h, s) <= s.range);
+      const aggro = this.heroes.find(h => !h.dead && h.team !== s.team && this.tick - h.aggroT < 20 && dist(h, s) <= this.sReach(s, h));
       if (aggro) t = aggro;
       if (!t) {
         let best = null, bd = 1e9;
         for (const u of this.units) {
           if (!u.alive || u.dead || u.team === s.team || u.type === 'struct') continue;
-          const d = dist(s, u); if (d > s.range) continue;
+          const d = dist(s, u); if (d > this.sReach(s, u)) continue;
           const score = d + (u.type === 'hero' ? 400 : 0);
           if (score < bd) { bd = score; best = u; }
         }
@@ -336,7 +374,7 @@
       s.target = t;
       if (t) this.tryAttack(s, t);
       // 우물: 코어 근처 아군 영웅 회복
-      if (s.kind === 'core') {
+      if (s.kind === 'core' && !(this.fm && this.fm.noWell)) {
         for (const h of this.heroes) if (!h.dead && h.team === s.team && Math.abs(h.x - s.x) < 150) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.03);
       }
     }
@@ -381,7 +419,11 @@
       if (h.shieldT > 0 && --h.shieldT === 0) h.shield = 0;
       if (h.buffAtkT > 0 && --h.buffAtkT === 0) h.buffAtk = 1;
       if (h.buffAsT > 0 && --h.buffAsT === 0) h.buffAs = 1;
-      h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.0004);
+      const fmR = this.fm && this.fm.regen, sR = this.fm && this.fm.selfRegen;
+      if (sR) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * (h.def.regen ?? sR[h.def.role] ?? sR.base) / 1000); // 12-14 개발자: 영웅별 고유 자연 회복(초당 %, 작게, 교전 여부 무관)
+      else if (!fmR) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.0004);
+      else if (this.tick - (h.hitT ?? -999) > fmR.delay && this.tick % 5 === 0 && !this.heroes.some(e => !e.dead && e.team !== h.team && dist(e, h) < 300))
+        h.hp = Math.min(h.maxHp, h.hp + h.maxHp * fmR.pct * 5); // 교전 밖(맞은 지 delay 틱 지남·근처 적 없음) 소량 회복
       if (h.stun > 0) { h.stun--; return; }
 
       const team = this.teams[h.team], tac = team.tactic, p = h.player;
@@ -392,7 +434,9 @@
         - (p.traits && p.traits.includes('greedy') ? 0.04 : 0) - (p.traits && p.traits.includes('charger') ? 0.03 : 0);
 
       if (!h.retreating && pct < retreatAt && (nearEnemyHero || !this.safeAt(h.team, h.x, h.y))) h.retreating = true;
-      if (h.retreating && pct > 0.85) h.retreating = false;
+      if (h.retreating && pct > (this.pads ? (this.fm.retreatExit ?? 0.85) : 0.85)) h.retreating = false;
+      // 우물 없는 형식(fm.retreatCalm): 후퇴는 '빠지기'일 뿐 — 근처(400)에 적 영웅이 retreatCalm 틱 동안 없으면 후퇴를 끝내고 다시 움직인다(넥서스 앞 웅크리기 방지)
+      if (h.retreating && this.fm && this.fm.retreatCalm) { if (this.heroes.some(e => !e.dead && e.team !== h.team && dist(e, h) < (this.fm.calmR || 400))) h.calmT = 0; else if (++h.calmT >= this.fm.retreatCalm) { h.retreating = false; h.calmT = 0; } }
 
       // 스킬
       if (h.skillT <= 0) this.castSkill(h);
@@ -401,9 +445,13 @@
         // 후퇴 중에도 사거리 안 적은 때린다
         const e = this.heroes.find(e => !e.dead && e.team !== h.team && dist(e, h) <= h.range + e.r);
         if (e) this.tryAttack(h, e);
-        this.moveToward(h, this.baseX(h.team) - dir * 40, h.homeY);
+        const pd = this.pads && this.padFor(h, 2);
+        if (pd) this.moveToward(h, pd.x, pd.y);
+        else this.moveToward(h, this.baseX(h.team) - dir * 40, h.homeY);
         return;
       }
+      // 회복 발판: 체력이 반 밑이고 가까운 발판이 켜져 있으면(또는 곧 켜지면) 먼저 밟으러 간다 — 상대도 노리므로 쟁탈
+      if (this.pads && pct < (this.fm.padSeek ?? 0.55)) { const pd = this.padFor(h, 1); if (pd) { const e = this.heroes.find(e => !e.dead && e.team !== h.team && dist(e, h) <= h.range + e.r); if (e) this.tryAttack(h, e); this.moveToward(h, pd.x, pd.y); this.separate(h); return; } }
 
       // 운영: 적 영웅이 몰려오면 포탑 쪽으로 한 걸음씩 물러나며 받아친다
       if (tac.peel) {
@@ -415,7 +463,7 @@
       if (!this.safeAt(h.team, h.x, h.y)) {
         const tg = h.target;
         const finishing = tac.dive && tg && tg.type === 'hero' && !tg.dead && tg.hp / tg.maxHp < 0.3 && pct > 0.5;
-        const pushing = this.adv(h.team) >= 2 && h.hp / h.maxHp > 0.45;
+        const pushing = this.adv(h.team) >= this.pushAdv && h.hp / h.maxHp > 0.45;
         if (!finishing && !pushing) { this.moveToward(h, h.x - dir * 30, h.y); this.separate(h); return; }
       }
 
@@ -437,7 +485,7 @@
           // 돌격: 아군 둘 이상이 곁에 있을 때만 영웅에게 파고든다(한 명씩 끌려가 잘리지 않게)
           const alone = tac.group && t.type === 'hero' && !finishing && this.heroes.filter(a => a !== h && !a.dead && a.team === h.team && dist(a, h) < 160).length < 2;
           if (alone) { this.advance(h); }
-          else if (this.safeAt(h.team, nx, ny) || finishing || (this.adv(h.team) >= 2 && t.type === 'struct')) {
+          else if (this.safeAt(h.team, nx, ny) || finishing || (this.adv(h.team) >= this.pushAdv && t.type === 'struct')) {
             const sp = h.spd; if (tac.haste && t.type === 'hero') h.spd = sp * (1 + tac.haste);
             this.moveToward(h, t.x, t.type === 'struct' ? t.y + (h.homeY - MAP.CY) * 0.6 : t.y + (h.homeY - MAP.CY) * 0.35, h.range * 0.85);
             h.spd = sp;
@@ -448,6 +496,36 @@
         this.advance(h);
       }
       this.separate(h);
+    }
+
+    // 후반 압박(fm.siegeSteps = [[분, 배수], …] 오름차순): 지금 구조물이 받는 피해 배수(양 팀 같음, 화면 표시용으로도 씀)
+    siegeMul() { const ss = this.fm && this.fm.siegeSteps; let m = 1; if (ss) for (const [mn, v] of ss) if (this.tick >= mn * 600) m = v; return m; }
+    // 갈 만한 회복 발판: 켜져 있거나 3초 안에 켜지고, 거리 limit 배(× 기본 240) 안, 발판 옆에 나보다 가까운 적 영웅이 없음
+    padFor(h, k) {
+      let best = null, bd = 1e9;
+      for (const pd of this.pads) {
+        if (pd.readyAt - this.tick > 30) continue;
+        const d = Math.abs(pd.x - h.x) + Math.abs(pd.y - h.y) * 0.5; if (d > 240 * k) continue;
+        if (this.heroes.some(e => !e.dead && e.team !== h.team && dist(e, pd) < d - 10 && dist(e, pd) < 160)) continue;
+        if (!this.safeAt(h.team, pd.x, pd.y)) continue;
+        if (d < bd) { bd = d; best = pd; }
+      }
+      return best;
+    }
+    padStep() {
+      const P = this.fm.pads;
+      for (const pd of this.pads) {
+        if (this.tick < pd.readyAt) continue;
+        let who = null, bd = 1e9;
+        for (const h of this.heroes) { if (h.dead) continue; const d = dist(h, pd); if (d <= P.r && (d < bd || (d === bd && h.id < who.id))) { bd = d; who = h; } }
+        if (!who) continue;
+        pd.readyAt = this.tick + P.cd;
+        for (const a of this.heroes) if (!a.dead && a.team === who.team && dist(a, pd) <= P.area) this.heal(null, a, a.maxHp * P.heal);
+        this.fx.push({ kind: 'pad', x: pd.x, y: pd.y, ttl: 14, team: who.team, r: P.area });
+        this.events.push({ k: 'pad', team: who.team, x: pd.x, y: pd.y, who: who.def.id });
+        this.feed.push({ t: this.tick, team: who.team, text: `${who.player.name}(${who.def.name}) 회복 발판 획득` });
+        (this.padLog = this.padLog || []).push({ t: this.tick, team: who.team, pad: pd.i });
+      }
     }
 
     advance(h) {
@@ -461,8 +539,8 @@
       if (front) goal = front.x - dir * (tac.siege > 0 ? back + 15 : back);
       else goal = MAP.W / 2 - dir * 60;
       if (nextS) {
-        const limit = nextS.x - dir * (nextS.range + 15);
-        if (this.adv(h.team) >= 2) goal = nextS.x - dir * (h.range * 0.8);
+        const limit = nextS.x - dir * (this.sReach(nextS, h) + 15);
+        if (this.adv(h.team) >= this.pushAdv) goal = nextS.x - dir * (h.range * 0.8);
         else if (!front || !this.safeAt(h.team, goal, h.homeY)) goal = dir > 0 ? Math.min(goal, limit) : Math.max(goal, limit);
       }
       this.moveToward(h, goal, h.homeY, 4);
@@ -486,15 +564,23 @@
           if (tac.back && !e.role.front && (h.def.role === 'ASSASSIN' || h.def.role === 'FIGHTER')) s += tac.back;
           if (tac.dive && e.retreating) s += 25; // 돌격: 빠지는 적을 끝까지 쫓는다
           if (h.role.front === false && e.role.front && d > h.range) s -= 15;
+          // 근접 목표 고르기 개선(12-14 GPT 5차 E안, 형식 fm.ai2 일 때만 → 예전 기록 다시보기 불변): 사거리 밖 거리를 더 무겁게(카이팅하는 후열 헛추격 줄임, 암살자 제외),
+          // 근처 아군을 때리는 적에게 가산(받아치기), 이미 사거리 안인 현재 목표는 더 유지
+          if (this.fm && this.fm.ai2 && h.range < 100) {
+            const gap = Math.max(0, d - h.range - e.r);
+            if (h.def.role !== 'ASSASSIN') s -= gap * 0.15;
+            if (e.target && e.target.type === 'hero' && e.target.team === h.team && e.target !== h && dist(e.target, h) < 150) s += 18;
+            if (e === h.target && gap <= 0) s += 15;
+          }
         } else if (e.type === 'minion') {
           if (d > h.range + 90) continue;
           s = 30 - d * 0.1 + (e.hp < h.atk * 1.2 ? 12 : 0);
         } else {
           if (!this.vulnerable(e) || d > h.range + 140) continue;
           const adv = this.adv(h.team);
-          if (adv < 2 && !this.safeAt(h.team, h.x + (e.x - h.x) * 0.5, h.y) && d > h.range + e.r) continue;
+          if (adv < this.pushAdv && !this.safeAt(h.team, h.x + (e.x - h.x) * 0.5, h.y) && d > h.range + e.r) continue;
           const foesNear = this.heroes.some(f => !f.dead && f.team !== h.team && dist(f, h) < 280);
-          s = 50 + tac.siege - d * 0.05 + (foesNear ? 0 : 80) + (adv >= 2 ? 40 : 0);
+          s = 50 + tac.siege - d * 0.05 + (foesNear ? 0 : 80) + (adv >= this.pushAdv ? 40 : 0);
         }
         s += (this.rng() - 0.5) * (100 - p.sense) * 0.4;
         if (e === h.target) s += 8; // 타겟 유지 관성
@@ -510,7 +596,12 @@
       const foes = this.heroes.filter(e => !e.dead && e.team !== h.team);
       const allies = this.heroes.filter(a => !a.dead && a.team === h.team);
       const within = (list, c, r) => list.filter(u => dist(u, c) <= r);
-      const minAoe = p.sense >= 65 ? 2 : 1;
+      // 판단력에 따른 '다수 적중 기다리기': 35 이하 0초 → 65 이상 3초까지 고르게 늘어남(예전 64/65 경계 절벽 제거)
+      const holdMax = Math.round(Math.max(0, Math.min(1, (p.sense - 35) / 30)) * 30);
+      // 5명 예전 형식(1200·1배)은 v0.20 판단 규칙 그대로 → 예전 기록 다시보기가 같은 결과(12-14 확인: 바꾸면 5명 30경기 해시가 달라짐)
+      const legacy = !!(this.fm && this.fm.W === 1200 && this.fm.structHp === 1 && !this.fm.sense2), minAoe = p.sense >= 65 ? 2 : 1;
+      const estHit = (e, base) => base * power * (e.type === 'hero' ? G.TUNE.heroDmg : 1) * 100 / (100 + e.armor);
+      const killable = (list, base) => list.some(e => e.type === 'hero' && e.hp + (e.shield || 0) <= estHit(e, base) * 0.9);
       const cdMul = (1 - (p.mech - 50) * 0.002) * (p.traits && p.traits.includes('caster') ? 0.88 : 1) / Math.sqrt(h.pm || 1);
       const done = () => { h.skillT = Math.round(sk.cd * cdMul); this.fx.push({ kind: 'skill', x: h.x, y: h.y, ttl: 12, team: h.team, name: sk.name }); this.events.push({ k: 'skill', x: h.x, y: h.y, team: h.team, sk: sk.kind, role: h.def.role }); return true; };
       const lowest = list => list.reduce((a, b) => (a && a.hp / a.maxHp <= b.hp / b.maxHp ? a : b), null);
@@ -542,7 +633,11 @@
             if (n > bn) { bn = n; bestC = e; }
           }
           if (!bestC) return false;
-          if (bn < minAoe) { h.hold = (h.hold || 0) + 1; if (h.hold < 30) return false; } // 다수 적중을 노리며 3초까지 아낌
+          // 확실히 잡을 수 있는 적이 있으면 기다리지 않고 그 적을 중심으로 쏜다
+          if (legacy) { if (bn < minAoe) { h.hold = (h.hold || 0) + 1; if (h.hold < 30) return false; } }
+          else { const sure = foes.filter(e => dist(e, h) <= sk.range && killable([e], sk.dmg));
+            if (sure.length && bn < 2) bestC = sure[0];
+            else if (bn < 2 && holdMax > 0) { h.hold = (h.hold || 0) + 1; if (h.hold < holdMax) return false; } } // 다수 적중을 노리며 아낌
           h.hold = 0;
           aoeAll(bestC.x, bestC.y, sk.radius, sk.dmg * power, sk.kind === 'aoestun' ? sk.stun : 0);
           return done();
@@ -606,7 +701,11 @@
           return done();
         }
         case 'teamshield': {
-          if (within(foes, h, 260).length < minAoe) return false;
+          // 적 둘 이상이 가까우면 바로. 적이 하나여도 범위 안 아군이 위험(체력 45% 미만)하면 바로. 아니면 판단력만큼 기다림
+          if (legacy && within(foes, h, 260).length < minAoe) return false;
+          const nf = within(foes, h, 260).length; if (nf < 1) return false;
+          if (!legacy && nf < 2 && !within(allies, h, sk.radius).some(a => a.hp / a.maxHp < 0.45) && holdMax > 0) { h.holdS = (h.holdS || 0) + 1; if (h.holdS < holdMax) return false; }
+          h.holdS = 0;
           for (const a of within(allies, h, sk.radius)) { a.shield = sk.shield * power * (this.hasTrait(h, 'healer') ? 1.25 : 1); a.shieldT = sk.dur; }
           this.fx.push({ kind: 'ring', x: h.x, y: h.y, r: sk.radius, ttl: 12, team: h.team, ally: true });
           return done();
@@ -637,12 +736,14 @@
 
     result() {
       return {
-        winner: this.winner, reason: this.endReason, ticks: this.tick, tacticLog: this.tacticLog, firstBlood: this.firstBlood, goldLog: this.goldLog,
+        winner: this.winner, reason: this.endReason, ticks: this.tick, fm: this.fm, tacticLog: this.tacticLog, firstBlood: this.firstBlood, goldLog: this.goldLog,
         teams: this.teams.map(t => ({ name: t.spec.name, kills: t.kills, towers: t.towers })),
         heroes: this.heroes.map(h => ({
           team: h.team, heroId: h.def.id, playerId: h.player.id, player: h.player.name,
           k: h.st.k, d: h.st.d, a: h.st.a, dmg: Math.round(h.st.dmg), heal: Math.round(h.st.heal), gold: Math.round(h.st.gold),
+          taken: Math.round(h.st.taken || 0), ults: h.ab ? h.ab.uses || 0 : undefined,
         })),
+        log: this.feed.filter(f => f.big).slice(0, 60), // 결과 화면: 포탑 파괴·궁극기·전술 변경 등 큰 사건(저장 기록에는 안 넣음)
       };
     }
   }
