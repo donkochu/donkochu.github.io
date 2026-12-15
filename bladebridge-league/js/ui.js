@@ -7,6 +7,7 @@
   try { Object.assign(G.SETTINGS, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { /* 기본값 */ }
   const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(G.SETTINGS)); } catch (e) { /* 무시 */ } };
   const $app = document.getElementById('app');
+  G.textW = t => [...String(t || '')].reduce((a, c) => a + (/[\u3131-\uD79D]/.test(c) ? 2 : 1), 0); // 이름 폭 어림(한글 2·영문 1)
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const SIDE_COLORS = ['#3f86ff', '#ff4a3d'];
   // 안내 문구는 4초 동안 유지(온라인에서 다른 사람의 저장으로 화면이 다시 그려져도 사라지지 않게)
@@ -113,7 +114,7 @@
     const mmss = t => `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}`;
     { const W = res.winner, T = res.teams;
       const kw = T[0].kills === T[1].kills ? -1 : T[0].kills > T[1].kills ? 0 : 1;
-      if (kw >= 0 && kw !== W) out.push(['처치와 승패', `처치는 ${who(kw)} ${T[kw].kills} : ${T[1 - kw].kills}, 포탑은 ${who(W)}`]); }
+      if (kw >= 0 && kw !== W) out.push(['처치와 승패', `처치는 ${who(kw)} ${T[kw].kills} : ${T[1 - kw].kills}, ${res.fm && res.fm.arena ? '넥서스는' : '포탑은'} ${who(W)}`]); }
     if (res.firstBlood) out.push(['첫 처치', `${who(res.firstBlood.team)} ${mmss(res.firstBlood.t)}`]);
     const gl = (res.goldLog || []).map(v => v * sg);
     if (gl.length) {
@@ -159,7 +160,7 @@
     const W = 560, H = 96, M = Math.max(1000, ...gl.map(Math.abs)), X = i => (i / (gl.length - 1)) * W, Y = v => H / 2 - v / M * (H / 2 - 6);
     const pt = f => gl.map((v, i) => `${X(i).toFixed(1)},${Y(f(v)).toFixed(1)}`).join(' '), pts = pt(v => v), ptsUp = pt(v => Math.max(0, v)), ptsDn = pt(v => Math.min(0, v)), endT = res.ticks, per = 300;
     const tw = (res.log || []).filter(f => /파괴/.test(f.text)).map(f => { const x = Math.min(W, f.t / per / (gl.length - 1) * W); return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${f.team === side ? 2 : H - 10}" y2="${f.team === side ? 10 : H - 2}" class="${f.team === side ? 'us' : 'op'}"/>`; }).join('');
-    return `<figure class="rs-gold s${side}"><figcaption>골드 차 <span class="dim">위쪽이 우리 우세 · 최대 ${M.toLocaleString()} · 눈금 = 포탑 파괴(위 우리, 아래 상대)</span></figcaption>
+    return `<figure class="rs-gold s${side}"><figcaption>골드 차 <span class="dim">위쪽이 우리 우세 · 최대 ${M.toLocaleString()}${res.fm && res.fm.arena ? '' : ' · 눈금 = 포탑 파괴(위 우리, 아래 상대)'}</span></figcaption>
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="골드 차 그래프">
       <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="zero"/>
       <polygon points="0,${H / 2} ${ptsUp} ${W},${H / 2}" fill="${side ? "#a8302a" : "#2b579c"}" fill-opacity="0.38"/><polygon points="0,${H / 2} ${ptsDn} ${W},${H / 2}" fill="${side ? "#2b579c" : "#a8302a"}" fill-opacity="0.38"/>
@@ -190,7 +191,7 @@
       const [k, x] = preS === -me && postS === me ? ['역전', `${josa(who, '이', '가')} 1분 동안 골드 ${n}를 몰아 얻어 격차를 뒤집었습니다.`]
         : preS === -me ? ['추격', `${josa(who, '이', '가')} 1분 동안 골드 격차를 ${n}만큼 만회했습니다.`]
         : ['격차 확대', `${josa(who, '이', '가')} 1분 동안 골드 격차를 ${n} 더 벌렸습니다.`];
-      cand.push({ p: 3, t: (best.i - 2) * 300, x, k }); }
+      cand.push({ p: 3, t: best.i * 300, x, k }); } // 시각 = 1분 구간이 끝난 때(0:00 역전처럼 보이지 않게)
     let lead = 0, lastFlip = null; gl.forEach((v, i) => { const sg = Math.abs(v) < 800 ? 0 : Math.sign(v); if (sg && sg !== lead) { if (lead) lastFlip = { t: i * 300, x: `${josa(tn(sg > 0), '이', '가')} 골드 우세를 가져왔습니다(격차 ${fmtN(Math.abs(v))}).` }; lead = sg; } });
     if (lastFlip) cand.push({ p: 2, ...lastFlip, k: '우세 전환' });
     const said = f => { const m = /^(.*), (.*)의 (.*) 파괴$/.exec(f.text); return m ? `${josa(m[1], '이', '가')} ${m[2]}의 ${josa(m[3], '을', '를')} 파괴했습니다.` : f.text; };
@@ -218,7 +219,7 @@
       <text x="${L - 8}" y="${Y(0) + 4}" text-anchor="end">0</text><text x="${L - 8}" y="20" text-anchor="end">+${(M / 1000).toFixed(1)}k</text><text x="${L - 8}" y="${6 + ih}" text-anchor="end">-${(M / 1000).toFixed(1)}k</text>
       <polyline points="${gl.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ')}" class="gl"/>${tw}${mk}
       <text x="${L + 8}" y="24" class="gk">▲ 우리 우세</text><text x="${L + 8}" y="${6 + ih}" class="gk">▼ 상대 우세</text></svg>
-      <div class="g2-lg"><span><i class="lg-m"></i>번호 = 전환점</span><span><i class="lg-t us"></i>우리가 부순 포탑</span><span><i class="lg-t op"></i>상대가 부순 포탑</span></div>`;
+      <div class="g2-lg"><span><i class="lg-m"></i>번호 = 전환점</span>${res.fm && res.fm.arena ? '' : '<span><i class="lg-t us"></i>우리가 부순 포탑</span><span><i class="lg-t op"></i>상대가 부순 포탑</span>'}</div>`;
   }
   // 새 결과 화면 본문(?ui=v2). 경기 상단 점수판은 가린다(.mv2.over)
   function resultV2(o) {
@@ -241,7 +242,7 @@
         const hk = t => res.heroes.filter(x => x.team === t).reduce((a, x) => a + x.k, 0), ex = [0, 1].map(t => Math.max(0, res.teams[t].kills - hk(t)));
         const tw = t => res.teams[t].towers - (/^(코어|넥서스) 파괴$/.test(res.reason) && res.winner === t ? 1 : 0);
         const tip = [0, 1].map(t => `${esc(res.teams[t].name)} ${res.teams[t].kills} = 선수 처치 ${hk(t)}${ex[t] ? ` + 포탑·미니언 처치 ${ex[t]}` : ''}`).join('&#10;');
-        return `<div class="r2-sc" title="${tip}"><small>처치</small><b class="b">${res.teams[0].kills}</b><i>:</i><b class="r">${res.teams[1].kills}</b><span><strong>${esc(res.reason)}</strong> · ${rec.minutes}분 · 포탑 ${tw(0)} : ${tw(1)}${ex[0] + ex[1] ? ` · 포탑·미니언 처치 ${ex[0]} : ${ex[1]}` : ''}</span></div>`; })()}${tm(1)}</div>${serTxt ? `<div class="r2-set">${serTxt}</div>` : ''}</div>
+        return `<div class="r2-sc" title="${tip}"><small>처치</small><b class="b">${res.teams[0].kills}</b><i>:</i><b class="r">${res.teams[1].kills}</b><span><strong>${esc(res.reason)}</strong> · ${rec.minutes}분 · ${res.fm && res.fm.arena ? `넥서스 ${res.teams[0].nex ?? '-'}% : ${res.teams[1].nex ?? '-'}%` : `포탑 ${tw(0)} : ${tw(1)}`}${ex[0] + ex[1] ? ` · 포탑·미니언 처치 ${ex[0]} : ${ex[1]}` : ''}</span></div>`; })()}${tm(1)}</div>${serTxt ? `<div class="r2-set">${serTxt}</div>` : ''}</div>
       <div class="r2-mid">${mvpBox}<div class="r2-why"><h3>경기 요약</h3>${notes}<h3>전환점</h3><ol class="r2-t3">${t3.map((c, i) => `<li><span class="r2-tt"><em>${i + 1}</em>${mmss(c.t)}</span><span class="r2-tk">${c.k}</span>${esc(c.x)}</li>`).join('') || '<li class="dm">큰 흐름 변화 없이 끝난 경기</li>'}</ol></div></div>
       <div class="r2-tabs" role="tablist"><button class="pxb on" data-rtab="p" role="tab">선수 기록</button><button class="pxb" data-rtab="g" role="tab">골드 흐름</button><button class="pxb" data-rtab="d" role="tab">상세 통계</button><span class="spacer"></span>
         ${more ? nextSetBtns(S, 'pxb hot r2-go') : '<button class="pxb hot r2-go" data-act="toHome">계속</button>'}</div>
@@ -443,7 +444,7 @@
         <div class="ng-grid"><div class="ng-prev"><img id="ngCrest" class="crest" src="${crestUrl(ngTeam(), 120)}" style="width:120px;height:120px"><b id="ngName" style="color:${tcol(ng.color)}">${esc(ng.name || '우리동네 FC')}</b><div class="ng-sq" style="--c:${ng.color}">${['TANK', 'FIGHTER', 'MARKSMAN', 'MAGE', 'SUPPORT'].map(r => G.HEROES.find(h => h.role === r)).filter(Boolean).map(h => unitPic(h, 2)).join('')}</div><span class="dim" style="font-size:11px">시즌 1 · ${G.DIFFICULTY[ng.diff].label}</span></div>
         <div class="ng-form">
           <label>구단 이름</label><input id="teamName" data-ng="name" maxlength="16" placeholder="예: 우리동네 FC" value="${esc(ng.name)}">
-          ${G.EMBLEMS && G.LOOKS_READY && !G.LOOKS_OFF ? (() => { const cur = G.emblemOf(ngTeam()) || 'letter'; return `<label>문장 상징</label><div class="ng-emb" role="radiogroup" aria-label="문장 상징">${G.EMBLEMS.map(e => `<button class="${cur === e.key ? 'on' : ''}" data-act="ngSet" data-k="emblem" data-id="${e.key}" title="${e.ko}" aria-label="${e.ko}${cur === e.key ? ' (선택됨)' : ''}"><img src="${G.crestDataUrl({ name: e.ko, emblem: e.key, color: ng.color || PALETTE[0], shape: ng.shape }, 32)}" width="32" height="32" alt=""></button>`).join('')}<button class="ng-emb-l ${cur === 'letter' ? 'on' : ''}" data-act="ngSet" data-k="emblem" data-id="letter" title="이름 첫 글자 또는 고른 글자">글자</button></div>${cur === 'letter' ? `<input data-ng="mark" maxlength="1" style="width:60px;margin-top:6px" placeholder="${esc(ngTeam().name[0])}" value="${esc(ng.mark)}" aria-label="문장 글자">` : ''}`; })() : `<label>문장 글자</label><input data-ng="mark" maxlength="1" style="width:60px" placeholder="${esc(ngTeam().name[0])}" value="${esc(ng.mark)}">`}
+          ${G.EMBLEMS && G.LOOKS_READY && !G.LOOKS_OFF ? (() => { const cur = G.emblemOf(ngTeam()) || 'letter'; return `<label>문장 상징</label><div class="ng-emb" role="radiogroup" aria-label="문장 상징">${G.EMBLEMS.map(e => `<button class="${cur === e.key ? 'on' : ''}" data-act="ngSet" data-k="emblem" data-id="${e.key}" title="${e.ko}" aria-label="${e.ko}${cur === e.key ? ' (선택됨)' : ''}"><img src="${G.crestDataUrl({ name: e.ko, emblem: e.key, color: ng.color || PALETTE[0], shape: ng.shape }, 32, true)}" width="32" height="32" alt=""></button>`).join('')}<button class="ng-emb-l ${cur === 'letter' ? 'on' : ''}" data-act="ngSet" data-k="emblem" data-id="letter" title="이름 첫 글자 또는 고른 글자">글자</button></div>${cur === 'letter' ? `<input data-ng="mark" maxlength="1" style="width:60px;margin-top:6px" placeholder="${esc(ngTeam().name[0])}" value="${esc(ng.mark)}" aria-label="문장 글자">` : ''}`; })() : `<label>문장 글자</label><input data-ng="mark" maxlength="1" style="width:60px" placeholder="${esc(ngTeam().name[0])}" value="${esc(ng.mark)}">`}
           <label>구단 색</label><div class="swatches">${PALETTE.map(c => `<button class="sw ${ng.color === c ? 'on' : ''}" data-act="ngSet" data-k="color" data-id="${c}" style="--c:${c}" aria-label="구단 색 ${PALETTE.indexOf(c) + 1}번${ng.color === c ? ' (선택됨)' : ''}"></button>`).join('')}</div>
           <label>문장 모양</label><div class="row">${[['shield', '방패'], ['round', '원형'], ['banner', '깃발']].map(([k, v]) => `<button class="${ng.shape === k ? 'primary' : ''}" data-act="ngSet" data-k="shape" data-id="${k}">${v}</button>`).join('')}</div>
           <label>난이도</label><div class="row">${Object.entries(G.DIFFICULTY).map(([k, v]) => `<button class="${ng.diff === k ? 'primary' : ''}" data-act="ngSet" data-k="diff" data-id="${k}">${v.label}</button>`).join('')}</div><p class="dim" style="font-size:12px;margin-top:4px">${{ easy: '시작 선수단이 3부 상위권 · 시작 예산 2,500G', normal: '시작 선수단이 3부 중위권 · 시작 예산 1,750G', hard: '시작 선수단이 3부 중하위권 · 시작 예산 1,500G' }[ng.diff || 'normal']}</p>
@@ -463,9 +464,9 @@
       const vol = Math.round((T.vol ?? 0.6) * 100), same = Object.keys(D).every(k => T[k] === D[k]);
       inner = `<div class="panel st2"><h2>설정</h2><div class="st2-cols">
         <section class="st2-g"><h3>경기 화면</h3><label class="st2-l">경기 기본 배속${T.speed !== D.speed ? ' <i class="st2-ch">바꿈</i>' : ''}</label><div class="row st2-sp">${[1, 2, 4, 8].map(v => `<button class="${T.speed === v ? 'primary' : ''}" data-act="setSpeed" data-id="${v}">${v}배속</button>`).join('')}</div>
-          ${tg('shake', '화면 흔들림', '처치·포탑 파괴·일부 궁극기 때 화면이 흔들립니다')}${tg('flash', '화면 번쩍임', '코어·포탑 파괴 때 화면이 밝게 번쩍입니다. 빛에 민감하면 끄세요')}
+          ${tg('shake', '화면 흔들림', '처치·넥서스 파괴·일부 궁극기 때 화면이 흔들립니다')}${tg('flash', '화면 번쩍임', '넥서스 파괴 때 화면이 밝게 번쩍입니다. 빛에 민감하면 끄세요')}
           ${tg('nums', '피해 숫자', '큰 피해가 들어가면 숫자가 뜹니다')}${tg('names', '선수 이름 항상 표시', '끄면 체력바만 보이고, 마우스를 올리거나 선수를 고르면 이름이 뜹니다')}</section>
-        <div><section class="st2-g"><h3>소리</h3>${tg('sound', '효과음', '타격·처치·포탑 파괴·버튼 소리')}
+        <div><section class="st2-g"><h3>소리</h3>${tg('sound', '효과음', '타격·처치·넥서스 파괴·버튼 소리')}
           <label class="st2-l">음량 <b>${vol}%</b>${T.vol !== D.vol ? ' <i class="st2-ch">바꿈</i>' : ''}</label><input class="st2-vol" type="range" min="0" max="100" value="${vol}" data-vol="1" aria-label="음량" ${T.sound ? '' : 'disabled'}>${T.sound ? '' : '<span class="dim st2-n">효과음이 꺼져 있어 음량은 쓰이지 않습니다</span>'}</section>
         <section class="st2-g"><h3>화면 크기</h3><p class="st2-n">운영 화면은 창 크기에 맞춰 1·1.25·1.5·2배로 자동 확대됩니다. 지금 <b>${app.uiZ || 1}배</b>. 경기 화면은 도트가 고르게 보이도록 정수배로 맞춥니다.</p></section></div></div>
         <p class="dim st2-n">바꾸면 바로 적용되고 이 브라우저에 저장됩니다(다시 켜도 유지). 경기 중 일시정지 화면에서도 바꿀 수 있습니다.</p>
@@ -474,9 +475,9 @@
       const T = G.SETTINGS, tg = (k, l, d) => `<label class="tg"><input type="checkbox" data-set="${k}" ${T[k] ? 'checked' : ''}><span><b>${l}</b><span class="dim">${d}</span></span></label>`;
       inner = `<div class="panel"><h2>설정</h2>
         <label>경기 기본 배속</label><div class="row" style="margin-bottom:14px">${[1, 2, 4, 8].map(v => `<button class="${T.speed === v ? 'primary' : ''}" data-act="setSpeed" data-id="${v}">${v}배속</button>`).join('')}</div>
-        ${tg('shake', '화면 흔들림', '처치·포탑 파괴 때 화면이 흔들립니다')}${tg('flash', '화면 번쩍임', '코어·포탑 파괴 때 화면이 밝게 번쩍입니다. 빛에 민감하면 끄세요')}
+        ${tg('shake', '화면 흔들림', '처치·넥서스 파괴 때 화면이 흔들립니다')}${tg('flash', '화면 번쩍임', '넥서스 파괴 때 화면이 밝게 번쩍입니다. 빛에 민감하면 끄세요')}
         ${tg('nums', '피해 숫자', '큰 피해가 들어가면 숫자가 뜹니다')}${tg('names', '선수 이름 항상 표시', '끄면 체력바만 보이고, 유닛에 마우스를 올리거나 선수를 고르면 이름이 뜹니다')}
-        ${tg('sound', '효과음', '타격·처치·포탑 파괴·버튼 소리')}
+        ${tg('sound', '효과음', '타격·처치·넥서스 파괴·버튼 소리')}
         <label>음량 <span class="dim">${Math.round((T.vol ?? 0.6) * 100)}%</span></label><input type="range" min="0" max="100" value="${Math.round((T.vol ?? 0.6) * 100)}" data-vol="1" style="width:240px"><div class="row" style="margin-top:12px"><button data-act="setBack">돌아가기</button></div></div>`;
     } else if (S === 'help' && G.OPS_V2) { // ⑨ 도움말 v2: 왼쪽 주제 목록, 오른쪽 한 주제(스크롤 없이), 규칙 수치는 코드 값 그대로
       const D = G.DRAFT_ORDER || [], chip = ([k, s]) => `<i class="hp-ch ${s ? 'r' : 'b'} ${k}">${s ? '레드' : '블루'} ${k === 'ban' ? '밴' : '픽'}</i>`;
@@ -487,13 +488,12 @@
           <li>플레이오프 순위대로 포인트가 쌓입니다(봄 60·40·30·20, 여름 100·70·50·30).</li>
           <li>1부 리그 여름 우승팀과 포인트 1위가 천하제일전에 나가고, 다음 두 팀이 대표 선발전으로 마지막 자리를 다툽니다. 천하제일전은 8팀 조별 리그 → 4강 → 결승(5판 3선승).</li>
           <li>이적 기간은 봄·여름 개막 주와 비시즌뿐입니다. 정규 시즌 ${Math.floor(st0RegLen() / 2)}주차와 비시즌에 밸런스 패치가 있습니다.</li></ul>`],
-        ['경기', '3대3 경기와 판정', `<ul><li>외길 다리 위에서 <b>3대3</b>으로 싸웁니다. 진영마다 <b>포탑 1개와 넥서스 1개</b>가 있고, 포탑을 부숴야 넥서스에 닿습니다. 넥서스를 먼저 부수면 그 세트를 이깁니다.</li>
+        ['경기', '3대3 경기와 판정', `<ul><li>바위·석벽·수풀이 흩어진 넓은 결투장에서 <b>3대3</b>으로 싸웁니다. 미니언과 포탑은 없고 진영마다 <b>넥서스 1개</b>만 있습니다. 상대 넥서스를 먼저 부수면 그 세트를 이깁니다.</li><li>가운데 광장과 위·아래 우회로가 있습니다. 장애물은 지나갈 수 없고 시야와 직선 공격을 막습니다. 수풀에 들어간 영웅은 상대에게 보이지 않습니다(같은 수풀·아주 가까이·공격하면 드러남).</li>
           <li>출전하는 주전은 선수단 순서 <b>앞 3명</b>입니다. 선수단은 3~5명(주전 3 + 후보 최대 2).</li>
-          <li>기지 회복 샘은 없습니다. 영웅은 역할마다 아주 조금씩 스스로 회복하고(탱커가 가장 많이), 다리 가운데 양쪽의 <b>회복 발판</b>을 먼저 밟은 팀이 회복합니다. 발판은 ${hpPad()}</li>
-          <li><b>결전의 시간</b>: ${hpSiege()} 구조물이 받는 피해가 늘어납니다. 점수판 시계 옆에 현재 값이 보입니다.</li>
+          <li>기지 회복 샘은 없습니다. 영웅은 역할마다 아주 조금씩 스스로 회복하고(탱커가 가장 많이), 전장 가운데 위·아래의 <b>회복 발판</b>을 먼저 밟은 팀이 회복합니다. 발판은 ${hpPad()}</li>
+          <li><b>결전의 시간</b>: ${hpSiege()} 넥서스가 받는 피해가 늘어납니다. 점수판 시계 옆에 현재 값이 보입니다.</li>
           <li>영웅마다 패시브·일반 스킬·궁극기가 있고 선수가 알아서 씁니다. 경기 중 감독은 지시(균형·돌격·포킹·운영)만 바꿀 수 있습니다.</li></ul>
-          <h4>${hpMax()}분 안에 넥서스가 안 부서지면</h4><ol class="hp-ol"><li>부순 구조물 수가 많은 팀</li><li>같으면 팀 처치 수가 많은 팀</li><li>그래도 같으면 넥서스 체력이 많이 남은 팀</li></ol>
-          <p class="dim">점수판의 팀 처치에는 포탑과 미니언이 기록한 처치도 포함됩니다. 그래서 선수 처치를 더한 값과 다를 수 있습니다.</p>`],
+          <h4>${hpMax()}분 안에 넥서스가 안 부서지면</h4><ol class="hp-ol"><li>넥서스 체력이 더 많이 남은 팀(2%p 이상 차이)</li><li>비슷하면 팀 처치 수가 많은 팀</li><li>그래도 같으면 영웅에게 준 피해가 많은 팀</li></ol>`],
         ['시리즈', '3판 2선승과 피어리스', `<ul><li>모든 대결은 <b>3판 2선승</b>(결승은 <b>5판 3선승</b>)입니다. 순위는 시리즈 승패 → 세트 득실 → 맞대결 순서로 정합니다.</li>
           <li><b>하드 피어리스</b>: 한 시리즈에서 어느 팀이든 한 번 고른 영웅은 남은 세트에서 양 팀 모두 다시 고를 수 없습니다. 밴픽 화면에 '사용' 표시로 잠깁니다.</li>
           <li><b>진영</b>: 1세트는 홈 팀이 블루. 2세트부터는 <b>앞 세트에서 진 팀</b>이 블루(선밴·선픽)와 레드(막픽) 중 고릅니다.</li>
@@ -503,8 +503,8 @@
           <ul><li>영웅끼리 상성과 조합이 있지만 표로는 나오지 않습니다. 경기를 보고, 리그 탭과 영웅 도감의 승률로 알아내세요.</li>
           <li>선수마다 영웅 숙련이 다릅니다. 잘 다루는 영웅을 맡기면 더 잘 싸웁니다. 고를 때 툴팁에 우리 주전의 숙련이 보입니다.</li>
           <li>밴픽은 감독이 직접 합니다. 남은 영웅만 보기, 한 번 더 눌러 확정으로 빠르게 고를 수 있습니다.</li></ul>`],
-        ['훈련', '선수와 훈련', `<p>피지컬·판단력·팀워크와 영웅 숙련이 경기력을 정합니다. 훈련 탭에서 선수마다 한 주의 훈련을 정하면 주가 끝날 때 반영됩니다.</p>
-          <table class="hp-t"><tr><th>훈련</th><th>효과</th></tr><tr><td>코치 맡김</td><td>컨디션 55 미만이면 휴식, 아니면 가장 낮은 능력치</td></tr><tr><td>피지컬·판단력·팀워크</td><td>그 능력치가 오름. 컨디션 +2(숙소 단계마다 +1)</td></tr><tr><td>영웅 숙련</td><td>고른 영웅 숙련이 오름(분석실 단계마다 +30%)</td></tr><tr><td>휴식</td><td>컨디션 +18(숙소 단계마다 +4)</td></tr></table>
+        ['훈련', '선수와 훈련', `<p>피지컬·팀워크와 영웅 숙련이 경기력을 정합니다. 훈련 탭에서 선수마다 한 주의 훈련을 정하면 주가 끝날 때 반영됩니다.</p>
+          <table class="hp-t"><tr><th>훈련</th><th>효과</th></tr><tr><td>코치 맡김</td><td>컨디션 55 미만이면 휴식, 아니면 가장 낮은 능력치</td></tr><tr><td>피지컬·팀워크</td><td>그 능력치가 오름. 컨디션 +2(숙소 단계마다 +1)</td></tr><tr><td>영웅 숙련</td><td>고른 영웅 숙련이 오름(분석실 단계마다 +30%)</td></tr><tr><td>휴식</td><td>컨디션 +18(숙소 단계마다 +4)</td></tr></table>
           <ul><li>어릴수록 잘 큽니다(20세 이하 가장 빠름). 잠재력에 닿으면 더 크지 않고, 27세부터는 해마다 조금씩 떨어집니다.</li><li>훈련장 단계마다 성장 +12%. 훈련 화면에 다음 주 예상 범위가 보입니다.</li></ul>`],
         ['이적', '영입과 이적', `<ul><li>자유계약 선수는 이적료(주급 4주치)만 내면 데려옵니다. 다른 구단 선수는 더 비싸고, 이적료는 그 구단이 가져갑니다.</li>
           <li>간판 선수, 원클럽맨 특성 선수, 최소 인원(3명)뿐인 팀의 선수는 팔지 않습니다.</li>
@@ -529,8 +529,8 @@
         ['리그와 승강', '1부·2부·3부 리그가 있고 리그마다 6개 구단입니다. 새 구단은 3부에서 시작합니다(온라인 리그도 친구들이 모두 3부에서 출발). 한 해가 끝나면 연간 포인트(같으면 여름 정규 순위)로 순위를 매겨, 아래 리그 1위는 바로 승격하고 위 리그 6위는 바로 강등됩니다. 아래 리그 2위와 위 리그 5위는 대표 선발전 주에 승강전(3판 2선승)을 치릅니다. 윗리그일수록 상대 선수가 강하고, 스폰서·상금·경기 수당도 큽니다(1부 기준 2부 75%, 3부 55%). 천하제일전은 1부 리그 구단만 나갑니다. 리그 탭에서 다른 리그 순위도 볼 수 있습니다.'],
         ['밴픽', '각 팀이 2명씩 밴하고 3명씩 고릅니다. 영웅끼리는 상성과 조합이 있지만 어디에도 표로 나오지 않습니다. 경기를 보고, 리그 탭과 영웅 도감의 승률을 보고 알아내세요. 선수마다 영웅 숙련이 달라서, 잘 다루는 영웅을 고르는 것도 중요합니다.'],
         ['조작 키', 'Tab·Shift+Tab으로 버튼과 칸을 옮겨 다니고 Enter나 Space로 누릅니다(밴픽 영웅 칸, 선수 이름 포함). 운영 화면에서 Esc는 메뉴, 경기 중 Esc는 일시정지, 밴픽 중 Esc를 두 번 누르면 밴픽 취소입니다. 메인 메뉴는 위아래 방향키로 고릅니다. 돈이 드는 결정(스폰서, 시설, 영입, 이적, 재계약)과 방출은 같은 버튼을 한 번 더 눌러야 확정됩니다.'],
-        ['경기', '외길 다리 위에서 3대3으로 싸우고, 상대 코어를 먼저 부수면 이깁니다. 영웅마다 패시브·스킬·궁극기가 있고 선수가 알아서 씁니다(영웅 도감에서 설명을 볼 수 있습니다). 바깥 포탑부터 차례로 부숴야 합니다. 경기 중에는 감독 지시(균형·돌격·포킹·운영)만 바꿀 수 있습니다. 20분 안에 코어가 부서지지 않으면 부순 포탑 수, 같으면 팀 처치 수, 그래도 같으면 코어 체력으로 판정합니다. 점수판의 팀 처치에는 포탑과 미니언이 기록한 처치도 포함됩니다.'],
-        ['선수와 훈련', '피지컬·판단력·팀워크·영웅 숙련이 성능을 정합니다. 어린 선수일수록 잘 크고, 27세부터 조금씩 떨어집니다. 컨디션이 낮으면 휴식시키세요. 특성은 로스터 탭 아래 사전에서 볼 수 있습니다.'],
+        ['경기', '장애물과 수풀이 있는 넓은 결투장에서 3대3으로 싸우고, 상대 넥서스를 먼저 부수면 이깁니다. 미니언·포탑은 없습니다. 영웅마다 패시브·스킬·궁극기가 있고 선수가 알아서 씁니다(영웅 도감에서 설명을 볼 수 있습니다). 경기 중에는 감독 지시(균형·돌격·포킹·운영)만 바꿀 수 있습니다. 8분 안에 넥서스가 부서지지 않으면 넥서스 남은 체력, 비슷하면 팀 처치 수, 그래도 같으면 영웅에게 준 피해로 판정합니다.'],
+        ['선수와 훈련', '피지컬·팀워크·영웅 숙련이 성능을 정합니다. 어린 선수일수록 잘 크고, 27세부터 조금씩 떨어집니다. 컨디션이 낮으면 휴식시키세요. 특성은 로스터 탭 아래 사전에서 볼 수 있습니다.'],
         ['영입과 이적', '이적시장 탭에서 자유계약 선수는 이적료(주급 4주치)만 내면 데려옵니다. 다른 구단 선수도 살 수 있지만 더 비싸고, 이적료는 그 구단이 가져갑니다. 간판 선수, 원클럽맨 특성 선수, 선수가 최소 인원(3명)뿐인 팀의 선수는 팔지 않습니다. 오래 팔리지 않은 자유계약 선수는 주마다 몸값(주급·이적료)을 조금씩 낮추고(최대 45%), 두 해 가까이 아무도 부르지 않으면 은퇴할 수 있습니다. 선수 이름을 누르면 상세 정보가 열립니다.'],
         ['돈', '시즌마다 스폰서 제안 세 개 중 하나를 고릅니다. 안정형은 매주 많이, 성과형은 이길 때마다, 우승 도전형은 여름 시즌이나 천하제일전에서 우승하면 크게 줍니다(봄 우승은 해당 없음). 경기 수당은 1부 기준 세트마다 승리 240G, 패배 80G입니다. 선수 주급은 계약(영입·재계약) 때 그 시점 실력으로 정해지고 종합이 높을수록 가파르게 비쌉니다. 빚이 2,000G를 넘으면 영입할 수 없고, 3,000G를 넘으면 구단주가 연봉이 가장 높은 선수를 정리합니다. 상금은 1부 기준 봄·여름 우승 1,500G, 준우승 600G, 정규 1위 600G(아래 리그는 줄어듦), 천하제일전 우승 3,000G, 준우승 1,200G입니다. 주급과 시설 유지비는 매주 나갑니다. 계약이 남은 선수를 방출하면 위약금을 냅니다.']];
       inner = `<div class="panel help-pg"><h2>도움말</h2>${H.map(([h, t]) => `<h3>${h}</h3><p>${t}</p>`).join('')}<div class="row" style="margin-top:12px">${back}</div></div>`;
@@ -730,7 +730,24 @@
     const pov = app.overlay && app.overlay.startsWith('player:') && app.st.players[app.overlay.slice(7)] ? playerCard(app.st.players[app.overlay.slice(7)]) : '';
     const cel = celebration(), emg = app.emerg ? emergBox() : '';
     $app.innerHTML = `<div class="desk${G.OPS_V2 ? ' o2' : ''}">${topBar()}${sideTabs()}<main class="room ps room-${app.tab}">${body}</main></div>` + sys + pov + cel + emg;
+    fillRoom();
   }
+  // 12-14 2차 피드백 2번: 화면이 세로로 길면(창 모드·16:10 등) 아래가 비었다 → 선수단은 남는 높이만큼 내용 전체를 키운다(카드·글자·그림 같이, 최대 1.35배). 훈련·도감은 폭이 빠듯해 CSS로 줄·칸을 늘린다(style.css '남는 높이')
+  function fillRoom() {
+    const room = document.querySelector('main.room'); if (!room || !/\broom-roster\b/.test(room.className)) return;
+    const kids = [...room.children]; if (!kids.length) return;
+    kids.forEach(k => { k.style.zoom = ''; });
+    room.classList.add('fill-m'); // 늘이기를 끄고 내용 높이만 잰다
+    const rr = room.getBoundingClientRect(), cs = getComputedStyle(room), z = rr.height / Math.max(1, room.offsetHeight); // 화면 px / CSS px(바깥 배율)
+    const padT = parseFloat(cs.paddingTop) * z, padB = parseFloat(cs.paddingBottom) * z;
+    const need = Math.max(...kids.map(k => k.getBoundingClientRect().bottom)) - rr.top - padT, avail = rr.height - padT - padB;
+    room.classList.remove('fill-m');
+    let f = Math.min(1.35, avail / Math.max(1, need)); if (f < 1.04) return;
+    // 키우면 가로 폭이 줄어든다: 잘리거나 넘치는 요소 수가 원래보다 늘면(글자 잘림·칸 넘침) 배율을 낮춘다
+    const els = kids.flatMap(k => [k, ...k.querySelectorAll('*')]), over = () => els.reduce((a, e) => a + (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 2 ? 1 : 0), 0), base = over();
+    for (let i = 0; i < 10; i++) { kids.forEach(k => { k.style.zoom = f.toFixed(3); }); if (room.scrollHeight <= room.clientHeight + 1 && over() <= base) break; f -= 0.04; if (f < 1.04) { kids.forEach(k => { k.style.zoom = ''; }); break; } }
+  }
+  window.addEventListener('resize', () => requestAnimationFrame(fillRoom));
 
   // 시즌 종료 연출: 우승·준우승이면 한 번만 전체 화면으로
   const TROPHY = (() => { const rows = ['..XXXXXXXX..', 'XXYYYYYYYYXX', 'X.YYWYYYYY.X', 'X.YYWYYYYY.X', '.XYYYYYYYYX.', '..XYYYYYYX..', '...XYYYYX...', '....XYYX....', '.....YY.....', '....XYYX....', '...XYYYYX...', '..XXXXXXXX..', '..XOOOOOOX..', '..XXXXXXXX..'];
@@ -804,7 +821,7 @@
   // 주간 결산: 경기 전후 스냅샷 비교 (돈, 성장, 컨디션, 순위)
   function snapWeek() {
     const st = app.st, t = human();
-    return { week: st.week, label: G.phaseOf(st) === 'qual' ? weekLabel(st) : `${phaseLabel(st)} ${weekLabel(st)}`, budget: t.budget, rank: G.isSplit(st) && st.teams.some(x => x.w + x.l > 0) ? G.standings(st).indexOf(t) + 1 : 0, ps: Object.fromEntries(t.roster.map(id => { const p = st.players[id]; return [id, { o: G.overall(p), c: Math.round(p.condition), s: p.mech + p.sense + p.team, m: { ...p.mastery } }]; })) };
+    return { week: st.week, label: G.phaseOf(st) === 'qual' ? weekLabel(st) : `${phaseLabel(st)} ${weekLabel(st)}`, budget: t.budget, rank: G.isSplit(st) && st.teams.some(x => x.w + x.l > 0) ? G.standings(st).indexOf(t) + 1 : 0, ps: Object.fromEntries(t.roster.map(id => { const p = st.players[id]; return [id, { o: G.overall(p), c: Math.round(p.condition), s: p.mech + p.team, m: { ...p.mastery } }]; })) };
   }
   function makeReport(before, rec) {
     const st = app.st, t = human(), after = snapWeek();
@@ -812,7 +829,7 @@
     const tired = t.roster.slice(0, G.TEAM_SIZE).map(id => st.players[id]).filter(p => p.condition < 45);
     const mast = []; for (const id of t.roster) { const b = before.ps[id]; if (!b || !b.m) continue; const p = st.players[id]; for (const [h, v] of Object.entries(p.mastery)) { const v0 = b.m[h] ?? 25; if (Math.floor(v) > Math.floor(v0)) mast.push({ p, h, from: Math.floor(v0), to: Math.floor(v) }); } }
     mast.sort((a, b) => (b.to - b.from) - (a.to - a.from));
-    const statGain = +t.roster.reduce((a, id) => { const b = before.ps[id], p = st.players[id]; return a + (b && b.s != null ? p.mech + p.sense + p.team - b.s : 0); }, 0).toFixed(1);
+    const statGain = +t.roster.reduce((a, id) => { const b = before.ps[id], p = st.players[id]; return a + (b && b.s != null ? p.mech + p.team - b.s : 0); }, 0).toFixed(1);
     app.report = { week: before.week, label: before.label, statGain, rec, money: after.budget - before.budget, rank: [before.rank, after.rank], grow, tired, mast: mast.slice(0, 6) };
   }
   function weekReport() {
@@ -853,7 +870,7 @@
     return `<div class="note sticky"><img class="pin" src="img/ui/pin-red.png" alt=""><h3>코치 메모</h3><ul>
       ${!t.sponsor ? li(false, '스폰서 편지부터 열어 보세요.') : ''}
       ${!g.train ? li(false, '훈련은 코치가 알아서 짭니다. 바꾸고 싶을 때만 <a data-tab="training">훈련</a>.') : ''}
-      ${!played ? li(false, '밴픽 칸의 숫자는 그 영웅을 맡을 선수의 숙련도입니다. 높은 쪽을 나눠 고르세요.') : ''}
+      ${!played ? li(false, '밴픽 칸의 별은 그 영웅을 맡을 선수의 숙련입니다(은별 60+, 금별 80+). 별 있는 영웅을 나눠 고르세요.') : ''}
     </ul><button class="note-x" data-act="closeGuide">떼기</button></div>`;
   }
   // 이번 주 할 일: 경기 전에 손볼 곳을 한 줄로
@@ -1222,10 +1239,10 @@
       return `<button class="pr-hit pr-ana" style="${at(a, 72)};width:${(b - a) * S}px;height:${112 * S}px" ${opp ? 'data-act="homePop" data-id="match"' : 'data-tab="league"'} title="${opp ? '다음 상대 분석' : '리그 기록'}">
         <span class="pr-tip ana" style="left:${((a + b) / 2 - a) * S}px">${opp ? `${esc(opp.name)} 주전·최근 경기·전술 보기` : '리그 순위·기록 보기'}</span>
         <span class="pr-plate ana" style="left:${((a + b) / 2 - a) * S}px">분석석</span></button>`; })(); // 12-14 P3(개발자 10번): 이름표를 줄임, 상대 이름은 설명 풍선에
-    const sofa = subs.slice(0, 2).map((p, i) => { const x = R27 ? RM.subs[subs.length >= 2 ? i : 1] : subs.length >= 2 ? [282, 322][i] : 318;
+    const nSofa = Math.min(2, subs.length), sofa = subs.slice(0, 2).map((p, i) => { const x = R27 ? (RM.subs[0] + RM.subs[1]) / 2 : 302, y = 172 - (nSofa - 1 - i) * 7; // 2차 피드백 4번: 두 이름표를 나란히 두면 긴 이름이 겹치거나 방 밖으로 잘려서 소파 가운데에 위아래로 쌓음
       const c = Math.round(p.condition), top = G.topHeroes(p, 1)[0], h = top && G.HERO_BY_ID[top[0]];
       // 12-14 P3(개발자 9번): 후보도 주전과 같은 이름표·컨디션 칸·설명, 누르면 같은 선수 상태창
-      return `<button class="pr-sub" style="${at(x, 172)}" data-act="player" data-id="${p.id}" title="후보 ${esc(p.name)} · ${roleLabel(p.role)} · 종합 ${G.overall(p)} · 컨디션 ${c} (${condWord(c)})${h ? ` · 주력 ${h.name}` : ''} — 눌러서 선수 정보"><span class="pr-tip">후보 · ${roleLabel(p.role)} · 종합 ${G.overall(p)}<br>컨디션 ${c} (${condWord(c)})${h ? `<br>주력 ${h.name}` : ''}</span>${roleIcon(p.role)}<b>${esc(p.name)}</b><i class="pr-c ${cond(c)}" title="컨디션 ${c}">${[0, 1, 2, 3, 4].map(k => `<i class="${c > k * 20 + 4 ? 'on' : ''}"></i>`).join('')}</i></button>`; }).join('');
+      return `<button class="pr-sub" style="${at(x, y)}" data-act="player" data-id="${p.id}" title="후보 ${esc(p.name)} · ${roleLabel(p.role)} · 종합 ${G.overall(p)} · 컨디션 ${c} (${condWord(c)})${h ? ` · 주력 ${h.name}` : ''} — 눌러서 선수 정보"><span class="pr-tip">후보 · ${roleLabel(p.role)} · 종합 ${G.overall(p)}<br>컨디션 ${c} (${condWord(c)})${h ? `<br>주력 ${h.name}` : ''}</span>${roleIcon(p.role)}<b>${esc(p.name)}</b><i class="pr-c ${cond(c)}" title="컨디션 ${c}">${[0, 1, 2, 3, 4].map(k => `<i class="${c > k * 20 + 4 ? 'on' : ''}"></i>`).join('')}</i></button>`; }).join('');
     const more = subs.length > 2 ? `<button class="pr-sub pr-more" style="${at(302, 187)}" data-tab="roster">후보 ${subs.length}명 모두 보기</button>` : '';
     // 화이트보드: 우리 리그 순위(마커 글씨)
     const tab = G.standings(st), started = st.teams.some(x => x.w + x.l > 0);
@@ -1377,7 +1394,7 @@
       const i = st.results.indexOf(r), ta = G.team(st, r.a), tb = G.team(st, r.b);
       const mini = t => crest(t, 20, true);
       return `<div class="row resrow"><span style="color:${tcol(ta.color)};${r.winner === r.a ? '' : 'opacity:.6'}">${mini(ta)} ${r.winner === r.a ? '<b>' + esc(ta.name) + '</b><span class="res-win">승</span>' : esc(ta.name)}</span>
-        <span class="score-chip" title="팀 처치 수(포탑·미니언이 기록한 처치 포함)">처치 ${r.score[0]} : ${r.score[1]}</span>
+        <span class="score-chip" title="팀 처치 수">처치 ${r.score[0]} : ${r.score[1]}</span>
         <span style="color:${tcol(tb.color)};${r.winner === r.b ? '' : 'opacity:.6'}">${r.winner === r.b ? '<span class="res-win">승</span><b>' + esc(tb.name) + '</b>' : esc(tb.name)} ${mini(tb)}</span>
         <span class="dim">${r.best && r.set ? `${r.set}세트 · ` : ''}${r.minutes}분</span>${r.specA && !r.mini ? `<button data-act="replay" data-i="${i}">다시보기</button>` : ''}</div>`;
     }).join('');
@@ -1472,12 +1489,12 @@
     const cur = app.ppSlot && (app.ppSlot.k === 'bans' ? app.ppSlot.i < 3 : app.ppSlot.i < 8) ? app.ppSlot : { k: 'picks', i: Math.max(0, Math.min(7, (pr.picks || []).findIndex(x => !x) < 0 ? (pr.picks || []).length : (pr.picks || []).findIndex(x => !x))) };
     const ours = id => Math.round(Math.max(...starters.map(p => G.mastery(p, id)))), theirs = id => oppSt.length ? Math.round(Math.max(...oppSt.map(p => G.mastery(p, id)))) : 0;
     const where = id => { const b = (pr.bans || []).indexOf(id), k = (pr.picks || []).indexOf(id); return b >= 0 ? ['ban', b] : k >= 0 ? ['pick', k] : null; };
-    const ms = n => `<span class="ms ${n >= 65 ? 'hi' : n < 40 ? 'lo' : ''}">${n >= 65 ? '★' : n < 40 ? '▼' : ''}${n}</span>`;
+    const ms = n => mstar(n);
     const slot = (k, i) => { const id = (pr[k] || [])[i], h = id && G.HERO_BY_ID[id], on = cur.k === k && cur.i === i;
       return `<div class="pp2-s ${k} ${on && !locked ? 'on' : ''} ${h ? '' : 'empty'}"><button data-act="ppSlot" data-k="${k}" data-i="${i}" ${locked ? 'disabled' : ''} aria-pressed="${on}" title="${k === 'bans' ? '밴' : '픽'} ${i + 1}순위${h ? ' · ' + h.name : ' · 비어 있으면 코치 판단'}"><i>${i + 1}</i>${h ? glyph(h, 32) + `<b>${h.name}</b>${ms(k === 'bans' ? theirs(id) : ours(id))}` : `<span class="dim">${k === 'bans' && i === 2 ? '예비' : '코치 판단'}</span>`}</button>${h && !locked ? `<button class="pp2-x" data-act="ppClear" data-k="${k}" data-i="${i}" title="비우기" aria-label="${k === 'bans' ? '밴' : '픽'} ${i + 1}순위 비우기">×</button>` : ''}</div>`; };
     const RF = app.draftRole || '';
     const cell = h => { const w = where(h.id), n = cur.k === 'bans' ? theirs(h.id) : ours(h.id);
-      return `<button class="hero pp2-h ${w ? (w[0] === 'ban' ? 'ban' : 'pick b') : ''}" data-act="ppHero" data-id="${h.id}" ${locked ? 'disabled' : ''} title="${h.name} · 우리 최고 숙련 ${ours(h.id)}${opp ? ` · 상대 최고 숙련 ${theirs(h.id)}` : ''}">${glyph(h, 48)}<span class="nm">${h.name}</span>${n > 25 ? ms(n) : ''}${w ? `<span class="tkn">${w[0] === 'ban' ? '밴' : '픽'} ${w[1] + 1}</span>` : ''}</button>`; };
+      return `<button class="hero pp2-h ${w ? (w[0] === 'ban' ? 'ban' : 'pick b') : ''}" data-act="ppHero" data-id="${h.id}" ${locked ? 'disabled' : ''} title="${h.name} · 우리 최고 숙련 ${ours(h.id)}${opp ? ` · 상대 최고 숙련 ${theirs(h.id)}` : ''}">${glyph(h, 48)}<span class="nm">${h.name}${ms(n)}</span>${w ? `<span class="tkn">${w[0] === 'ban' ? '밴' : '픽'} ${w[1] + 1}</span>` : ''}</button>`; };
     const pool = Object.keys(G.ROLES).map(r => `<section class="dp-role ${RF && RF !== r ? 'off' : ''}"><h4>${roleIcon(r)}${roleLabel(r)}</h4><div class="dp-row">${G.HEROES.filter(h => h.role === r).map(cell).join('')}</div></section>`).join('');
     const rfilter = `<span class="dp-rf" role="group" aria-label="역할 필터">${[['', '전체'], ...Object.keys(G.ROLES).map(r => [r, roleLabel(r)])].map(([r, l]) => `<button data-act="draftRole" data-id="${r}" class="${RF === r ? 'on' : ''}">${r ? roleIcon(r) : ''}${l}</button>`).join('')}</span>`;
     const tac = Object.entries(G.TACTICS).map(([k, x]) => `<label class="as2-t ${pr.tactic === k ? 'on' : ''}" title="${x.desc}"><input type="radio" name="teamTactic" value="${k}" ${pr.tactic === k ? 'checked' : ''} ${locked ? 'disabled' : ''}><b>${x.label}</b><span>${x.desc}</span></label>`).join('');
@@ -1493,7 +1510,7 @@
           <h3>전술</h3><div class="pp2-tac">${tac}</div>
           <div class="pp2-abs" role="radiogroup" aria-label="준비를 못 낸 주의 처리"><span title="마감까지 이번 주 준비를 저장하지 않았을 때">준비 못 낸 주</span>${[['last', '지난 준비 그대로', '밴·픽 우선순위와 전술을 그대로 씁니다. 쓸 수 없는 영웅은 코치가 채웁니다'], ['ai', 'AI 코치에게 맡김', '코치가 상대와 숙련을 보고 정합니다']].map(([k, l, d]) => `<label class="pp2-ab ${pr.absent === k ? 'on' : ''}" title="${d}"><input type="radio" name="prepAbsent" value="${k}" ${pr.absent === k ? 'checked' : ''} ${locked ? 'disabled' : ''}>${l}</label>`).join('')}</div>
           </section>
-        <section class="sheet pp2-r"><p class="dp-key">${rfilter}<span class="dp-leg">${locked ? '마감되어 바꿀 수 없음 · 숫자 = 우리 주전 최고 숙련' : cur.k === 'bans' ? `밴 ${cur.i + 1}순위 고르는 중 · 숫자 = 상대 주전 최고 숙련` : `픽 ${cur.i + 1}순위 고르는 중 · 숫자 = 우리 주전 최고 숙련`} · <b class="lg-hi">★</b>65+ <b class="lg-lo">▼</b>40 미만</span></p>
+        <section class="sheet pp2-r"><p class="dp-key">${rfilter}<span class="dp-leg">${locked ? '마감되어 바꿀 수 없음 · 별 = 우리 주전 최고 숙련' : cur.k === 'bans' ? `밴 ${cur.i + 1}순위 고르는 중 · 별 = 상대 주전 최고 숙련` : `픽 ${cur.i + 1}순위 고르는 중 · 별 = 우리 주전 최고 숙련`} · <i class="mst s">★</i>60+ <i class="mst g">★</i>80+ · 마우스를 올리면 수치</span></p>
           <div class="dp-grid">${pool}</div></section></div></div>`;
   }
   function tabPrep() {
@@ -1505,7 +1522,7 @@
       const cur = (prefs[kind] || [])[i] || '';
       const ROLE_ORDER = Object.keys(G.ROLES), best = id => Math.max(...starters.map(p => G.mastery(p, id)));
       const opts = G.HEROES.slice().sort(kind === 'bans' ? (a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || best(a.id) - best(b.id) : (a, b) => best(b.id) - best(a.id))
-        .map(h => `<option value="${h.id}" ${cur === h.id ? 'selected' : ''}>${h.name} (${roleLabel(h.role)}, 우리 최고 숙련 ${Math.round(Math.max(...starters.map(p => G.mastery(p, h.id))))})</option>`).join('');
+        .map(h => `<option value="${h.id}" ${cur === h.id ? 'selected' : ''}>${h.name} (${roleLabel(h.role)})${mstarT(Math.max(...starters.map(p => G.mastery(p, h.id))))}</option>`).join('');
       return `<div style="margin-bottom:6px">${i + 1}순위${kind === 'bans' && i === 2 ? ' <span class="dim">(예비)</span>' : ''} <select data-pref="${kind}" data-i="${i}" ${dis}><option value="">코치 판단</option>${opts}</select></div>`;
     };
     return `${locked ? '<div class="panel hot"><b>이번 주 준비가 마감되었습니다.</b> <span class="dim">방장이 진행하면 이 설정으로 경기를 치르고, 다음 주 준비가 열립니다.</span></div>' : `<p class="dim">여기서 정한 밴픽·전술은 마감(${fmtTime(app.online.deadline)}) 전까지 나만 볼 수 있습니다. ${app.prep ? '<span class="green">고르는 즉시 저장됩니다 ✓</span>' : '아직 저장한 준비가 없어 코치가 판단합니다.'}</p>`}
@@ -1534,7 +1551,7 @@
     return `<tr>
       ${opts.order ? `<td>${i < G.TEAM_SIZE ? '<span class="tag" style="color:var(--green)">주전</span>' : '<span class="tag">후보</span>'}</td>` : ''}
       <td><div style="display:flex;align-items:center;gap:8px">${avatar(p)}<div><a class="pname" data-act="player" data-id="${p.id}">${esc(p.name)}</a>${opts.club ? `<span class="dim" style="display:block;font-size:11px">${esc(G.team(app.st, p.teamId).name)}</span>` : ''}${(p.traits || []).length ? `<div class="trs">${traitTags(p)}</div>` : ''}</div></div></td><td>${p.age}</td><td>${roleBadge(p.role)}</td>
-      <td>${sbar(p.mech)}</td><td>${sbar(p.sense)}</td><td>${sbar(p.team)}</td>
+      <td>${sbar(p.mech)}</td><td>${sbar(p.team)}</td>
       <td>${ovr(G.overall(p))}</td><td class="dim">${opts.scout || opts.club ? '?' : Math.max(p.potential, G.overall(p))}</td>
       <td>${sbar(p.condition)}</td><td class="gold">${p.salary}</td>${opts.order ? `<td>${(p.contract ?? 2) <= 1 ? '<span class="red">올해까지</span>' : `${p.contract}시즌`}</td>` : ''}<td>${top}</td>
       ${opts.order ? `<td><button data-act="up" data-id="${p.id}" ${i === 0 ? 'disabled' : ''}>▲</button> <button data-act="down" data-id="${p.id}">▼</button></td>` : ''}
@@ -1542,7 +1559,7 @@
       ${opts.sign ? `<td><button class="primary" data-act="sign" data-id="${p.id}" ${G.marketOpen(app.st) ? '' : 'disabled'}>영입 ${G.signFee(p)}G<span style="display:block;font-size:11px;opacity:.85">계약 시 주급 ${G.salaryOf(p)}${G.faDiscount(p) < 1 ? ` · 몸값 −${Math.round((1 - G.faDiscount(p)) * 100)}%` : ''}</span></button></td>` : ''}
     </tr>`;
   }
-  const playerHead = (extra = '', order = false) => `<tr>${order ? '<th></th>' : ''}<th>선수</th><th>나이</th><th title="익숙한 영웅 쪽. 어떤 영웅이든 맡을 수 있음">주 포지션</th><th>피지컬</th><th>판단력</th><th>팀워크</th><th>종합</th><th>잠재력</th><th>컨디션</th><th>주급</th>${order ? '<th>계약</th>' : ''}<th>주력 영웅(숙련)</th>${extra}</tr>`;
+  const playerHead = (extra = '', order = false) => `<tr>${order ? '<th></th>' : ''}<th>선수</th><th>나이</th><th title="익숙한 영웅 쪽. 어떤 영웅이든 맡을 수 있음">주 포지션</th><th>피지컬</th><th>팀워크</th><th>종합</th><th>잠재력</th><th>컨디션</th><th>주급</th>${order ? '<th>계약</th>' : ''}<th>주력 영웅(숙련)</th>${extra}</tr>`;
 
   // 선수단 v2: 선수 한 명 = 카드 한 장(초상·이름·나이·종합·컨디션·주력 영웅 3·대표 특성·주전/후보). 상세 수치는 이름을 눌러 선수 창, 또는 '능력치 표'
   function rosterCards(ps) {
@@ -1550,12 +1567,13 @@
     const card = (p, i) => {
       const tops = G.topHeroes(p, 3), h = tops[0] && G.HERO_BY_ID[tops[0][0]], c = Math.round(p.condition), tr = (p.traits || []).filter(k => G.TRAITS[k]), T = tr[0] && G.TRAITS[tr[0]];
       const cc = c < 45 ? 'lo' : c < 70 ? 'mid' : 'hi', last = (p.contract ?? 2) <= 1;
-      return `<div class="rc2 ${i < N ? 'st' : 'sb'}" style="--rc:${G.ROLE_COLOR[p.role] || '#888'}" data-act="player" data-id="${p.id}" title="${esc(p.name)} 상세 능력치·계약 보기">
+      return `<div class="rc2 ${i < N ? 'st' : 'sb'}" style="--rc:${G.ROLE_COLOR[p.role] || '#888'}" data-act="player" data-id="${p.id}" title="${esc(p.name)} 상두 능력치·계약 보기">
         <div class="rc2-stage">${playerBody(p, 2) || (h ? unitPic(h, 3) : '')}<span class="rc2-pos">${i < N ? `주전 ${i + 1}` : '후보'}</span><span class="rc2-ovr" title="종합 능력"><small>종합</small>${G.overall(p)}</span>${last ? `<span class="rc2-ct" title="이번 시즌이 끝나면 계약 만료. 카드를 눌러 재계약">${HOURGLASS}올해까지</span>` : ''}</div>
-        <span class="rc2-n">${esc(p.name)}</span>
+        <span class="rc2-n${G.textW ? (G.textW(p.name) > 18 ? ' xl' : G.textW(p.name) > 13 ? ' l' : '') : ''}" title="${esc(p.name)}">${esc(p.name)}</span>
         <span class="rc2-r">${roleBadge(p.role)}<span>${p.age}세</span><span>${(p.contract ?? 2) <= 1 ? '' : `계약 ${p.contract}시즌`}</span></span>
         <div class="rc2-c" title="컨디션 ${c}"><span>컨디션</span><i class="rc2-bar ${cc}"><i style="width:${c}%"></i></i><b>${c}</b></div>
         <div class="rc2-h">${tops.map(([id, v]) => `<span>${glyph(G.HERO_BY_ID[id], 24)}<i>${Math.round(v)}</i></span>`).join('')}</div>
+        <div class="rc2-s" title="이번 시즌 경기 기록">${p.season && p.season.games ? `시즌 <b>${p.season.games}</b>경기 · <b>${p.season.k}/${p.season.d}/${p.season.a}</b>${p.season.mvp ? ` · MVP <b>${p.season.mvp}</b>` : ''}` : '<span class="dim">이번 시즌 출전 없음</span>'}</div>
         <div class="rc2-t">${T ? `<span class="tag ${T.bad ? 'bad' : ''}" title="${T.desc}">${T.bad ? '▼ ' : ''}${T.label}</span>` : '<span class="dim">특성 없음</span>'}${tr.length > 1 ? `<span class="dim" title="${tr.slice(1).map(k => G.TRAITS[k].label).join(', ')}">+${tr.length - 1}</span>` : ''}</div>
         <div class="rc2-mv"><button data-act="up" data-id="${p.id}" ${i === 0 ? 'disabled' : ''} title="앞으로">◀</button><button data-act="down" data-id="${p.id}" ${i === n - 1 ? 'disabled' : ''} title="뒤로">▶</button></div>
       </div>`; };
@@ -1564,6 +1582,9 @@
   }
   // 계약 만료 표시용 모래시계(8x10 도트)
   const HOURGLASS = '<svg class="ico" viewBox="0 0 8 10" width="8" height="10" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 0h8v1H0zM0 9h8v1H0zM1 1h1v2H1zM6 1h1v2H6zM2 3h1v1H2zM5 3h1v1H5zM3 4h2v2H3zM2 6h1v1H2zM5 6h1v1H5zM1 7h1v2H1zM6 7h1v2H6zM2 7h4v2H2z"/></svg>';
+  // 숙련 별(12-14 개발자 지시): 밴픽·출전 명단·온라인 준비에서는 숫자·막대 대신 60~79 은별, 80~100 금별. 마우스를 올리면 정확한 수치. 선수단·훈련은 숫자 그대로
+  const mstar = (m, lbl = '숙련') => { m = Math.round(m); return m >= 80 ? `<i class="mst g" title="${lbl} ${m}">★</i>` : m >= 60 ? `<i class="mst s" title="${lbl} ${m}">★</i>` : ''; };
+  const mstarT = m => m >= 80 ? ' ★' : m >= 60 ? ' ☆' : ''; // 글자만 되는 곳(선택 목록): ★ 금 80+ · ☆ 은 60+
   // 주전 영웅 폭: 역할마다 주전 중 최고 숙련이 높은 영웅 2명(밴픽 준비용)
   function rosterPool(ps) {
     const S = ps.slice(0, G.TEAM_SIZE); if (!S.length) return '';
@@ -1583,7 +1604,7 @@
       ${rosterCards(ps)}
       <p class="dim rs2-note">앞 ${G.TEAM_SIZE}명이 주전입니다. ◀ ▶ 로 순서를 바꾸고, 카드를 누르면 능력치·재계약·방출을 봅니다.</p>
       ${rosterPool(ps)}
-      <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>판단력</b> 빠질 타이밍, 스킬 대상, 여러 명 맞히기. <b>팀워크</b> 연계 피해: 아군과 같은 적을 함께 칠 때 피해가 늘어남(50 미만이면 오히려 줄어듦), 집중 공격을 더 잘 맞춤. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 고른 스폰서 금액, 경기 수당 승리 ${G.MATCH_PAY[0]}G·패배 ${G.MATCH_PAY[1]}G. 방출하면 위약금.</p></details>
+      <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>팀워크</b> 함께 싸우는 힘과 판단: 아군과 같은 적을 함께 칠 때 피해가 늘어남(50 미만이면 오히려 줄어듦), 집중 공격, 빠질 타이밍, 스킬 대상·여러 명 맞히기. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 고른 스폰서 금액, 경기 수당 승리 ${G.MATCH_PAY[0]}G·패배 ${G.MATCH_PAY[1]}G. 방출하면 위약금.</p></details>
       ${traitDict()}</div>`;
     return `<div class="panel"><h2>로스터 (${ps.length}/${G.ROSTER_MAX})${G.OPS_V2 ? ' <span class="rs2-v"><button data-act="rosterView" data-id="cards">카드</button><button class="on" data-act="rosterView" data-id="table">능력치 표</button></span>' : ''}</h2>
       ${G.OPS_V2 ? '' : `<div class="lineup starters">${ps.slice(0, G.TEAM_SIZE).map(p => { const hid = G.topHeroes(p, 1)[0]?.[0], h = hid && G.HERO_BY_ID[hid];
@@ -1592,7 +1613,7 @@
           <div class="lu-m"><i style="width:${p.condition}%;background:var(--green)"></i></div><span class="dim" style="font-size:11px">컨디션 ${Math.round(p.condition)}</span></div>`; }).join('')}</div>`}
       <p class="dim" style="margin-top:12px">위 ${G.TEAM_SIZE}명 주전 · 주급 합계 <b class="gold">${pay}G</b> / 주 · 재계약·방출은 선수 이름을 눌러서</p>
       <div style="overflow:auto"><table>${playerHead('<th></th>', true)}${ps.map((p, i) => playerRow(p, i, { order: true })).join('')}</table></div>
-      <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>판단력</b> 빠질 타이밍, 스킬 대상, 여러 명 맞히기. <b>팀워크</b> 연계 피해: 아군과 같은 적을 함께 칠 때 피해가 늘어남(50 미만이면 오히려 줄어듦), 집중 공격을 더 잘 맞춤. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 고른 스폰서 금액, 경기 수당 승리 ${G.MATCH_PAY[0]}G·패배 ${G.MATCH_PAY[1]}G. 방출하면 위약금.</p></details>
+      <details class="help"><summary>규칙</summary><p><b>피지컬</b> 공격력, 스킬 피해, 쿨다운. <b>팀워크</b> 함께 싸우는 힘과 판단: 아군과 같은 적을 함께 칠 때 피해가 늘어남(50 미만이면 오히려 줄어듦), 집중 공격, 빠질 타이밍, 스킬 대상·여러 명 맞히기. <b>숙련</b> 그 영웅 성능. <b>컨디션</b> 전체 성능 조금.<br>수입: 고른 스폰서 금액, 경기 수당 승리 ${G.MATCH_PAY[0]}G·패배 ${G.MATCH_PAY[1]}G. 방출하면 위약금.</p></details>
       ${traitDict()}
     </div>`;
   }
@@ -1711,7 +1732,7 @@
   // 훈련 v4(12-14 P2·개발자 5·11·21번): 선수 한 줄씩 한 화면에 비교. 얼굴·이름·컨디션(다음 주)·훈련 선택·능력치별 누적 경험치 막대(100 = +1)·다음 +1까지 남은 주.
   // 코치 맡김 없음. 일괄: 전원 고른 훈련·전원 휴식·지친 선수(60 미만)만 휴식
   function trainingV4() {
-    const t = human(), st = app.st, ATTR = { mech: '피지컬', sense: '판단력', team: '팀워크' }, SH = { mech: '피', sense: '판', team: '팀' };
+    const t = human(), st = app.st, ATTR = { mech: '피지컬', team: '팀워크' }, SH = { mech: '피', team: '팀' };
     const fac = ['train', 'dorm', 'lab'].map(k => { const lv = G.facLv(t, k); return `<span class="tv4-fac ${lv ? '' : 'zero'}" title="${G.FACILITIES[k].desc(lv)}">${G.FACILITIES[k].label} <b>${lv ? lv + '단계' : '없음'}</b></span>`; }).join('');
     const focusOf = id => (G.planOf(t, id, st.players[id]) || {}).focus;
     const allIs = k => t.roster.every(id => focusOf(id) === k), tired = t.roster.filter(id => st.players[id].condition < 60).length;
@@ -1720,14 +1741,14 @@
     const rows = t.roster.map((id, i) => {
       const p = G.growOf(st.players[id]), plan = G.planOf(t, id, p), top = G.topHeroes(p, 6), R = G.trainRange(st, t, p, plan);
       const c = Math.round(p.condition), cc = c < 45 ? 'lo' : c < 70 ? 'mid' : 'hi', nx = Math.round(R.cond);
-      const xpw = plan.focus === 'rest' ? { mech: 0, sense: 0, team: 0 } : G.planXp(st, t, p, plan, 1), mx = G.GROW.match * G.growK(st, p);
-      const bars = ['mech', 'sense', 'team'].map(k => { const x = p.xp[k] || 0, w = xpw[k], wk = w > 0.5 ? Math.ceil((G.GROW.XP - x) / w) : 0;
-        return `<span class="tv4-xp ${w > 0.5 ? 'on' : ''}" title="${ATTR[k]} ${Math.round(p[k])} · 경험치 ${Math.floor(x)}/100${w > 0.5 ? ` · 이번 계획 주당 +${Math.round(w)} · 약 ${wk}주 뒤 +1` : ''}"><small>${SH[k]}</small><b>${Math.round(p[k])}</b><i><u style="width:${Math.min(100, x)}%"></u>${w > 0.5 ? `<em style="left:${Math.min(100, x)}%;width:${Math.min(100 - Math.min(100, x), w)}%"></em>` : ''}</i></span>`; }).join('');
+      const xpw = plan.focus === 'rest' ? { mech: 0, team: 0 } : G.planXp(st, t, p, plan, 1), mx = G.GROW.match * G.growK(st, p);
+      const bars = ['mech', 'team'].map(k => { const x = p.xp[k] || 0, w = xpw[k], wk = w > 0.5 ? Math.ceil((G.GROW.XP - x) / w) : 0;
+        return `<span class="tv4-xp ${w > 0.5 ? 'on' : ''}" title="${ATTR[k]} ${Math.round(p[k])} · 경험치 ${Math.floor(x)}/100${w > 0.5 ? ` · 이번 계획 주당 +${Math.round(w)} · 약 ${wk}주 뒤 +1` : ''}"><small>${ATTR[k]}</small><b>${Math.round(p[k])}</b><i><u style="width:${Math.min(100, x)}%"></u>${w > 0.5 ? `<em style="left:${Math.min(100, x)}%;width:${Math.min(100 - Math.min(100, x), w)}%"></em>` : ''}</i></span>`; }).join('');
       const gap = p.potential - G.overall(p), room = gap >= 12 ? '<b class="green">큼</b>' : gap >= 5 ? '<b>보통</b>' : gap > 0 ? '<b class="red">적음</b>' : '<b class="red">한계</b>';
       const wkTxt = (() => { if (plan.focus === 'rest') return `<b>휴식</b> 컨디션 ${c} → ${nx}`; if (plan.focus === 'hero') return R.hero ? `<b>${esc(G.HERO_BY_ID[R.hero].name)}</b> 숙련 +${R.lo.toFixed(1)}~${R.hi.toFixed(1)}` : '';
         const ks = Object.keys(xpw).filter(k => xpw[k] > 0.5); if (!ks.length) return '<b class="red">능력치 경험치 거의 없음</b> 잠재력 한계';
         const soon = Math.min(...ks.map(k => Math.ceil((G.GROW.XP - (p.xp[k] || 0)) / xpw[k])));
-        return `주당 경험치 <b>+${Math.round(Math.max(...ks.map(k => xpw[k])))}</b>${ks.length > 1 ? '×3' : ''} · 다음 +1 약 <b>${soon}주</b>`; })();
+        return `주당 경험치 <b>+${Math.round(Math.max(...ks.map(k => xpw[k])))}</b>${ks.length > 1 ? '×' + ks.length : ''} · 다음 +1 약 <b>${soon}주</b>`; })();
       const opts = Object.entries(G.TRAIN_OPTIONS).map(([k, v]) => `<button class="${plan.focus === k ? 'on' : ''}" data-act="trainSet" data-id="${id}" data-k="${k}" title="${v}" aria-label="${esc(p.name)} ${v}">${icon(TRAIN_IC[k])}<span>${({ all: '고른', hero: '영웅' })[k] || v}</span></button>`).join('');
       const heroSel = plan.focus === 'hero' && top.length ? `<select class="tv4-hero" data-trainhero="${id}" aria-label="숙련 올릴 영웅">${top.map(([hid, m]) => `<option value="${hid}" ${(plan.hero || top[0][0]) === hid ? 'selected' : ''}>${esc(G.HERO_BY_ID[hid].name)} ${Math.round(m)}</option>`).join('')}</select>` : '';
       return `<div class="tv4-r ${i < G.TEAM_SIZE ? 'st' : 'sub'}" style="--rc:${G.ROLE_COLOR[p.role] || '#888'}">
@@ -1739,10 +1760,10 @@
       </div>`;
     }).join('');
     return `<div class="panel tv4">${head}<div class="tv4-hd dim"><span></span><span>선수</span><span>컨디션</span><span>이번 주 훈련</span><span>누적 경험치 (막대 = 다음 +1까지, 밝은 칸 = 이번 주 예상)</span></div><div class="tv4-list">${rows}</div>
-      <details class="help"><summary>규칙</summary><p>훈련은 고른 능력치에 경험치를 쌓고, 100이 차면 그 능력치가 1 오릅니다. 고른 훈련은 세 능력치에 나눠(합계는 집중보다 조금 적게) 쌓습니다. 성장 속도는 선수마다 다르고, 나이·잠재력까지 남은 폭·컨디션·훈련장·특성에 따라 달라집니다. 어린 선수도 한 해 성장이 더딘 정체기가 올 수 있습니다. 시리즈에 출전하면 세 능력치에 경험치가 조금 쌓이며, 세트 수나 활약과는 상관없습니다. 영웅 숙련은 능력치보다 빨리 오릅니다. 휴식은 컨디션 +18(숙소 단계마다 +4).</p></details></div>`;
+      <details class="help"><summary>규칙</summary><p>훈련은 고른 능력치에 경험치를 쌓고, 100이 차면 그 능력치가 1 오릅니다. 고른 훈련은 두 능력치에 나눠(합계는 집중보다 조금 적게) 쌓습니다. 성장 속도는 선수마다 다르고, 나이·잠재력까지 남은 폭·컨디션·훈련장·특성에 따라 달라집니다. 어린 선수도 한 해 성장이 더딘 정체기가 올 수 있습니다. 시리즈에 출전하면 두 능력치에 경험치가 조금 쌓이며, 세트 수나 활약과는 상관없습니다. 영웅 숙련은 능력치보다 빨리 오릅니다. 휴식은 컨디션 +18(숙소 단계마다 +4).</p></details></div>`;
   }
   function trainingV3() {
-    const t = human(), st = app.st, ATTR = { mech: '피지컬', sense: '판단력', team: '팀워크' };
+    const t = human(), st = app.st, ATTR = { mech: '피지컬', team: '팀워크' };
     const fac = ['train', 'dorm', 'lab'].map(k => { const lv = G.facLv(t, k); return `<span class="tv3-fac ${lv ? '' : 'zero'}" title="${G.FACILITIES[k].desc(lv)}"><small>${G.FACILITIES[k].label}</small>${lv ? `<b>${lv}단계</b><i>${G.FACILITIES[k].desc(lv)}</i>` : '<b>미건설</b>'}</span>`; }).join('');
     const allAuto = t.roster.every(id => !t.train[id] || t.train[id].focus === 'auto'), allRest = t.roster.every(id => t.train[id] && t.train[id].focus === 'rest');
     const head = `<div class="tv3-top"><h2>주간 훈련</h2><span class="dim tv3-note">매주 끝날 때 한 번 적용 · 경기 출전 세트마다 컨디션 −6</span>${fac}
@@ -1753,7 +1774,7 @@
       const c = Math.round(p.condition), cc = c < 45 ? 'lo' : c < 70 ? 'mid' : 'hi';
       const f1 = v => v < 0.05 ? '0' : v.toFixed(1);
       const gain = R.stat ? (R.hi < 0.05 ? `<b class="dim">${ATTR[R.stat]} 오르지 않음</b><i class="red">잠재력 한계 · 영웅 숙련 훈련은 오릅니다</i>` : `<b>${ATTR[R.stat]} +${f1(R.lo)}~${f1(R.hi)}</b>`) : R.hero ? `<b>${G.HERO_BY_ID[R.hero].name} 숙련 +${f1(R.lo)}~${f1(R.hi)}</b>` : '<b>능력치 변화 없음</b>';
-      const opts = Object.entries(G.TRAIN_OPTIONS).map(([k, v]) => `<button class="${plan.focus === k ? 'on' : ''} ${auto && k === ap.focus ? 'coach' : ''}" data-act="trainSet" data-id="${id}" data-k="${k}" title="${k === 'auto' ? '컨디션 55 미만이면 휴식, 아니면 세 능력치 중 가장 낮은 것' : v}">${icon(TRAIN_IC[k])}<span>${v}</span></button>`).join('');
+      const opts = Object.entries(G.TRAIN_OPTIONS).map(([k, v]) => `<button class="${plan.focus === k ? 'on' : ''} ${auto && k === ap.focus ? 'coach' : ''}" data-act="trainSet" data-id="${id}" data-k="${k}" title="${k === 'auto' ? '컨디션 55 미만이면 휴식, 아니면 두 능력치 중 가장 낮은 것' : v}">${icon(TRAIN_IC[k])}<span>${v}</span></button>`).join('');
       return `<div class="tv3-r ${auto ? 'auto' : 'man'}" style="--rc:${G.ROLE_COLOR[p.role] || '#888'}">
         <div class="tv3-stage">${h0 ? unitPic(h0, 2) : ''}</div>
         <div class="tv3-id"><a class="pname" data-act="player" data-id="${p.id}">${esc(p.name)}</a><span class="dim">${i < G.TEAM_SIZE ? '주전' : '후보'} · ${roleLabel(p.role)} · ${p.age}세</span>
@@ -1765,12 +1786,12 @@
       </div>`;
     }).join('');
     return `<div class="panel tv3">${head}<div class="tv3-list">${rows}</div>
-      <details class="help"><summary>규칙</summary><p>코치 맡김은 컨디션 55 미만이면 휴식, 아니면 세 능력치 중 가장 낮은 것을 훈련합니다. 성장 범위는 나이·잠재력까지 남은 폭·컨디션·훈련장 단계·특성으로 정해지고, 실제 값은 그 안에서 무작위입니다. 종합은 세 능력치의 평균이라 몇 주에 1씩 오릅니다. 훈련은 컨디션 +2(숙소 단계마다 +1), 휴식 +18(숙소 단계마다 +4).</p></details></div>`;
+      <details class="help"><summary>규칙</summary><p>코치 맡김은 컨디션 55 미만이면 휴식, 아니면 두 능력치 중 가장 낮은 것을 훈련합니다. 성장 범위는 나이·잠재력까지 남은 폭·컨디션·훈련장 단계·특성으로 정해지고, 실제 값은 그 안에서 무작위입니다. 종합은 피지컬·팀워크의 평균이라 몇 주에 1씩 오릅니다. 훈련은 컨디션 +2(숙소 단계마다 +1), 휴식 +18(숙소 단계마다 +4).</p></details></div>`;
   }
   function tabTraining() {
     if (G.OPS_V2) return trainingV4();
     const t = human(), dorm = G.facLv(t, 'dorm');
-    const eff = { all: '세 능력치 ▲', mech: '피지컬 ▲', sense: '판단력 ▲', team: '팀워크 ▲', hero: '숙련 ▲', rest: `컨디션 +${18 + dorm * 4}` };
+    const eff = { all: '두 능력치 ▲', mech: '피지컬 ▲', team: '팀워크 ▲', hero: '숙련 ▲', rest: `컨디션 +${18 + dorm * 4}` };
     const cards = t.roster.map(id => {
       const p = app.st.players[id], plan = t.train[id] || { focus: 'auto' }, ap = G.planOf(t, id, p), top = G.topHeroes(p, 6);
       const h0 = G.HERO_BY_ID[(plan.focus === 'hero' && plan.hero) || top[0]?.[0]];
@@ -1786,7 +1807,7 @@
       </div>`;
     }).join('');
     return `<div class="panel"><h2>주간 훈련</h2><div class="tr-list">${cards}</div>
-      <details class="help"><summary>규칙</summary><p>매주 한 번 적용(경기가 없는 주도 포함). 기본값 '코치 맡김'은 컨디션 55 미만이면 휴식, 아니면 세 능력치 중 가장 낮은 것을 훈련합니다. 종합은 세 능력치의 평균이라, 능력치가 소수점 단위로 쌓여 몇 주에 1씩 오릅니다. 어리고 잠재력 남은 선수가 많이 큽니다. 훈련은 컨디션 +2(숙소 단계마다 +1), 휴식 +18(숙소 단계마다 +4), 경기 출전 세트마다 -6. 컨디션이 낮으면 경기력이 크게 떨어집니다(50이면 약 -7%), 적자일 때 매주 -4.</p></details></div>`;
+      <details class="help"><summary>규칙</summary><p>매주 한 번 적용(경기가 없는 주도 포함). 기본값 '코치 맡김'은 컨디션 55 미만이면 휴식, 아니면 두 능력치 중 가장 낮은 것을 훈련합니다. 종합은 피지컬·팀워크의 평균이라, 능력치가 소수점 단위로 쌓여 몇 주에 1씩 오릅니다. 어리고 잠재력 남은 선수가 많이 큽니다. 훈련은 컨디션 +2(숙소 단계마다 +1), 휴식 +18(숙소 단계마다 +4), 경기 출전 세트마다 -6. 컨디션이 낮으면 경기력이 크게 떨어집니다(50이면 약 -7%), 적자일 때 매주 -4.</p></details></div>`;
   }
 
   // ---------- 이적시장 ----------
@@ -1812,7 +1833,7 @@
         <span class="mk3-av">${avatar(p)}</span><span class="mk3-nm"><b>${esc(p.name)}</b><i>${src === 'club' ? esc(G.team(st, p.teamId).name) : (p.traits || []).filter(k => G.TRAITS[k]).map(k => G.TRAITS[k].label).join(' · ')}</i></span>
         <span class="mk3-role">${roleIcon(p.role)}</span><span class="mk3-age">${p.age}세</span><span class="mk3-o">${ovr(o)}</span>
         <span class="mk3-hs">${G.topHeroes(p, 3).map(([id, v]) => `<span>${glyph(G.HERO_BY_ID[id], 24)}<i>${Math.round(v)}</i></span>`).join('')}</span>
-        <span class="mk3-st"><i>피${Math.round(p.mech)}</i><i>판${Math.round(p.sense)}</i><i>팀${Math.round(p.team)}</i></span>
+        <span class="mk3-st"><i>피${Math.round(p.mech)}</i><i>팀${Math.round(p.team)}</i></span>
         <span class="mk3-fee">${no ? '<em>협상 불가</em>' : `<b>${fee(p).toLocaleString()}G</b><i>주급 ${G.salaryOf(p)}</i>`}</span></button>`; };
     const listHtml = list.length ? list.map(row).join('') : `<p class="dim mk3-empty">${src === 'fa' ? '남은 자유계약 선수가 없습니다.' : '조건에 맞는 선수가 없습니다.'}${f !== 'all' ? ' 역할 필터를 풀어 보세요.' : ''}</p>`;
     // 비교 칸
@@ -1831,7 +1852,7 @@
       return `<div class="mk3-cmp"><div class="mk3-who">${(() => { const u = !G.LOOKS_OFF && G.playerPic && G.playerPic(sel, 'por'); return u ? `<span class="mk3-pic pp"><img src="${u}" width="96" height="96" alt=""></span>` : H ? `<span class="mk3-pic">${unitPic(H, 2)}</span>` : ''; })()}<div><a class="pname" data-act="player" data-id="${sel.id}">${esc(sel.name)}</a>
           <span class="dim">${roleLabel(sel.role)} · ${sel.age}세${src === 'club' ? ' · ' + esc(G.team(st, sel.teamId).name) : ''}</span>${(sel.traits || []).length ? `<div class="trs">${traitTags(sel)}</div>` : ''}</div></div>
         ${vsPick}<div class="mk3-vs"><span></span><span>${esc(sel.name)}</span><span></span><span>${vs ? esc(vs.name) : '-'}<small>${vsNote}</small></span></div>
-        ${line('종합', G.overall(sel), vs ? G.overall(vs) : 0)}${line('피지컬', sel.mech, vs ? vs.mech : 0)}${line('판단력', sel.sense, vs ? vs.sense : 0)}${line('팀워크', sel.team, vs ? vs.team : 0)}
+        ${line('종합', G.overall(sel), vs ? G.overall(vs) : 0)}${line('피지컬', sel.mech, vs ? vs.mech : 0)}${line('팀워크', sel.team, vs ? vs.team : 0)}
         <div class="mk3-ln"><span>잠재력</span><span class="mk3-v dim">영입 후 공개</span><span></span><span class="mk3-v them">${vs ? Math.max(vs.potential, G.overall(vs)) : ''}</span></div>
         <div class="mk3-hr"><span class="mk3-hs">${heroes(sel)}</span><span class="mk3-hs">${vs ? heroes(vs) : ''}</span></div>
         <div class="mk3-cost"><div><small>${src === 'fa' ? '영입료' : '이적료'}</small><b>${F.toLocaleString()}G</b></div><div><small>계약 시 주급</small><b>${sal}G</b>${src === 'fa' && G.faDiscount(sel) < 1 ? `<i>몸값 −${Math.round((1 - G.faDiscount(sel)) * 100)}%</i>` : ''}</div>
@@ -1881,9 +1902,9 @@
           <div>${traitTags(p) || '<span class="dim">특성 없음</span>'}</div></div></div>
       <div class="pc-grid"><div>
         <h3>능력치</h3><table class="pc-stats">
-          <tr><td>피지컬</td><td>${sbar(p.mech)}</td></tr><tr><td>판단력</td><td>${sbar(p.sense)}</td></tr><tr><td>팀워크</td><td>${sbar(p.team)}</td></tr>
+          <tr><td>피지컬</td><td>${sbar(p.mech)}</td></tr><tr><td>팀워크</td><td>${sbar(p.team)}</td></tr>
           <tr><td>잠재력</td><td>${mine ? sbar(Math.max(p.potential, G.overall(p))) : '<span class="dim">? 영입 후 공개</span>'}</td></tr><tr><td>컨디션</td><td>${sbar(p.condition)}</td></tr></table>
-        ${mine ? (() => { G.growOf(p); return `<p class="dim pc-xp">누적 경험치(100 = +1) 피지컬 <b>${Math.floor(p.xp.mech)}</b> · 판단력 <b>${Math.floor(p.xp.sense)}</b> · 팀워크 <b>${Math.floor(p.xp.team)}</b></p>`; })() : ''}
+        ${mine ? (() => { G.growOf(p); return `<p class="dim pc-xp">누적 경험치(100 = +1) 피지컬 <b>${Math.floor(p.xp.mech)}</b> · 팀워크 <b>${Math.floor(p.xp.team)}</b></p>`; })() : ''}
         ${(p.traits || []).length ? `<h3>특성</h3>${p.traits.map(k => G.TRAITS[k] ? `<p><b class="${G.TRAITS[k].bad ? 'red' : 'gold'}">${G.TRAITS[k].bad ? '▼ 단점 ' : G.TRAITS[k].rare ? '◆ 희귀 ' : ''}${G.TRAITS[k].label}</b> <span class="dim">${G.TRAITS[k].desc}</span></p>` : '').join('')}` : ''}
         <h3>기록</h3><table class="pc-rec"><tr><th></th><th>경기</th><th>K/D/A</th><th>KDA</th><th>MVP</th></tr>
           <tr><td>이번 시즌</td><td>${s.games}</td><td>${s.k}/${s.d}/${s.a}</td><td>${kda(s)}</td><td>${s.mvp}</td></tr>
@@ -1952,7 +1973,7 @@
     const TABS = [['mine', '우리 일정'], ['all', '전체 일정'], ['kda', '개인 순위'], ['rec', '기록실']];
     const body = { mine: `<div class="lg3-ml">${mineRows}</div>${scout}`, all: allRows, kda, rec }[tab] || mineRows;
     return `<div class="lg3"><div class="lg3-l">${divTabs(st, d)}<div class="lg3-sheet"><div class="lg3-h"><h2>${G.DIV_NAMES[d]} ${ph === 'qual' ? '여름 시즌 최종' : phaseLabel(st)} 순위</h2><span class="lg3-line">${line}</span></div>${table}
-      <p class="dim lg3-note">4위까지 플레이오프(3판 2선승) · 같은 승수면 처치 득실, 포탑 순</p>${wkBox}${zones}</div></div>
+      <p class="dim lg3-note">4위까지 플레이오프(3판 2선승) · ${st.bo3 ? '같은 승수면 세트 득실, 상대 전적, 처치 득실 순' : '같은 승수면 처치 득실, 포탑 순'}</p>${wkBox}${zones}</div></div>
       <div class="lg3-r"><div class="rs2-v lg3-tabs">${TABS.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="lgTab" data-id="${k}">${l}</button>`).join('')}</div><div class="lg3-body lg3-${tab}">${body}</div></div></div>`;
   }
   function tabLeague() {
@@ -2068,12 +2089,12 @@
     let who = '', whoId = null, whoM = 0;
     const banPhase = G.stepOf(D.d) && G.stepOf(D.d)[0] === 'ban';
     if (!banPhase && !mine.includes(hv.id) && mine.length < G.TEAM_SIZE) { const picks = [...mine, hv.id], as = G.bestAssign(myStarters, picks), p = app.st.players[as[picks.length - 1]], m = p ? Math.round(G.mastery(p, hv.id)) : 0; whoId = p && p.id; whoM = m;
-      who = p ? `<div class="tt-who">맡을 선수 <b>${esc(p.name)}</b> <span class="dim">${roleLabel(p.role)}</span> 숙련 <b class="${m < 40 ? 'red' : m >= 65 ? 'green' : ''}">${m}</b>${m < 40 ? ' <span class="red">손에 익지 않음</span>' : ''}</div>` : ''; }
+      who = p ? `<div class="tt-who">맡을 선수 <b>${esc(p.name)}</b> <span class="dim">${roleLabel(p.role)}</span> 숙련 <b>${m}</b>${mstar(m)}</div>` : ''; }
     const oppMain = oppSt.filter(p => G.mastery(p, hv.id) >= 60).map(p => `${esc(p.name)} <b>${Math.round(G.mastery(p, hv.id))}</b>`);
     return `<div class="tt-in">${unitPic(hv, 2)}<div><b style="font-size:15px">${hv.name}</b> <span class="dim">${hv.title || ''}</span> ${roleBadge(hv.role)}${(a => a ? `<div class="tt-ab"><p><b>패시브</b> ${esc(a.pn)}: ${esc(a.pd)}</p><p><b>스킬</b> ${skillText(hv)}</p><p><b>궁극기</b> ${esc(a.un)}: ${esc(a.ud)}</p></div>` : `<div style="margin:4px 0">${skillText(hv)}</div>`)(abilOf(hv))}${statLine(hv)}${G.OPS_V2 ? '' : who}
       ${G.OPS_V2 ? `<div class="tt-who tt-ours"><span class="dim">우리 주전 숙련</span>${(() => { const cur = mine.length ? G.bestAssign(myStarters, mine) : [], best = Math.max(...myStarters.map(p => G.mastery(p, hv.id)));
         return myStarters.map(p => { const m = Math.round(G.mastery(p, hv.id)), me = who && p.id === whoId, k = cur.indexOf(p.id), busy = k >= 0 && !me ? G.HERO_BY_ID[mine[k]] : null, top = G.mastery(p, hv.id) === best && best > 25;
-          return `<span class="${me ? 'as' : ''} ${busy ? 'busy' : ''} ${top ? 'top' : ''}" title="${me ? '지금 고르면 이 선수가 맡습니다' : busy ? `이미 ${busy.name}을(를) 맡음` : top ? '이 영웅 숙련이 가장 높은 선수' : ''}">${top ? '★' : ''}${esc(p.name)} <b class="${m < 40 ? 'red' : m >= 65 ? 'green' : ''}">${m < 40 ? '▼' : ''}${m}</b>${me ? ' 맡음' : busy ? ` <i>${busy.name} 맡음</i>` : ''}</span>`; }).join(''); })()}${who && whoM < 40 ? '<span class="red">손에 익지 않음</span>' : ''}${oppMain.length ? `<span class="tt-opp"><span class="red">상대 주력</span> ${oppMain.join(', ')}</span>` : ''}</div>` : ''}
+          return `<span class="${me ? 'as' : ''} ${busy ? 'busy' : ''} ${top ? 'top' : ''}" title="${me ? '지금 고르면 이 선수가 맡습니다' : busy ? `이미 ${busy.name}을(를) 맡음` : top ? '이 영웅 숙련이 가장 높은 선수' : ''}">${esc(p.name)} <b>${m}</b>${mstar(m)}${me ? ' 맡음' : busy ? ` <i>${busy.name} 맡음</i>` : ''}</span>`; }).join(''); })()}${oppMain.length ? `<span class="tt-opp"><span class="red">상대 주력</span> ${oppMain.join(', ')}</span>` : ''}</div>` : ''}
       ${oppMain.length && !G.OPS_V2 ? `<div class="tt-who"><span class="red">상대 주력</span> ${oppMain.join(', ')}</div>` : ''}</div></div>`;
   }
   // 경기장 위쪽 나무 선반(밴픽·배정·경기 공통)
@@ -2091,8 +2112,8 @@
       const now = step && step[1] === s ? step[0] : '';
       const rows = st5.map(p => {
         const k = asg.indexOf(p.id), h = k >= 0 && G.HERO_BY_ID[picks[k]], lock = h && D.lastLock === s + ':' + k;
-        const body = h ? `<div class="ds-hero"><b>${h.name}</b> <span class="ds-m ${mcls(G.mastery(p, h.id))}">숙련 ${Math.round(G.mastery(p, h.id))}</span></div>`
-          : `<div class="ds-top">${G.topHeroes(p, 3).map(([id, v]) => { const x = G.HERO_BY_ID[id]; return `<span class="${taken.has(id) ? 'gone' : ''}" title="${x.name} 숙련 ${Math.round(v)}">${glyph(x, 32)}<b>${Math.round(v)}</b></span>`; }).join('')}</div>`;
+        const body = h ? `<div class="ds-hero"><b>${h.name}</b> ${mstar(G.mastery(p, h.id))}</div>`
+          : `<div class="ds-top">${G.topHeroes(p, 3).map(([id, v]) => { const x = G.HERO_BY_ID[id]; return `<span class="${taken.has(id) ? 'gone' : ''}" title="${x.name} 숙련 ${Math.round(v)}">${glyph(x, 32)}${mstar(v)}</span>`; }).join('')}</div>`;
         const slot = G.OPS_V2 ? `<div class="ds-slot27 ${s ? 'r' : 'b'}">${h ? `<img class="pt" src="${G.porSrc(h.id)}" alt="${h.name}">` : ''}</div>` : `<div class="ds-slot">${h ? unitPic(h, 2, s === 1) : ''}</div>`;
         return `<div class="ds-p ${h ? 'got' : ''} ${lock ? 'locked' : ''}${G.OPS_V2 ? ' s27' : ''}">${slot}<div class="ds-info"><div class="ds-n"><b>${esc(p.name)}</b> ${roleIcon(p.role)}</div>${body}</div></div>`;
       }).join('');
@@ -2117,10 +2138,9 @@
       const fl = !byWho[h.id] && d.locked && d.locked.includes(h.id); // 하드 피어리스: 앞 세트에서 쓰인 영웅
       const flSet = fl && app.st.series && app.st.series.used ? Math.floor(app.st.series.used.indexOf(h.id) / (2 * G.TEAM_SIZE)) + 1 : 0; // 몇 세트에 쓰였나
       const bw = G.OPS_V2 && byWho[h.id], bwc = bw ? ` ${bw[0]} ${bw[1] ? 'r' : 'b'}` : fl ? ' fl' : '', bwt = bw ? `<span class="tkn" title="${esc(teams[bw[1]].name)} ${bw[0] === 'ban' ? '밴' : '픽'}">${bw[0] === 'ban' ? '밴' : '픽'}</span>` : fl ? `<img class="lk27" src="img/fx27/draft_lock.png" alt=""><span class="tkn fl27" title="하드 피어리스: 이 시리즈 ${flSet || '앞'}세트에서 쓰인 영웅은 다시 고를 수 없습니다">${flSet ? flSet + '세트' : '사용'}</span>` : '';
-      const msTxt = G.OPS_V2 && n < 40 ? '▼' + n : G.OPS_V2 && n >= 65 ? '★' + n : n;
       if (G.OPS_V2 && app.draftLeft && (bw || fl)) return '';
-      const mbar = G.OPS_V2 && !bw && !fl ? `<span class="mbar ${n >= 65 ? 'hi' : n < 40 ? 'lo' : ''}" title="${banTurn ? '상대 선수 최고 숙련' : '맡을 우리 선수 숙련'} ${n}"><i style="width:${Math.max(4, Math.min(100, n))}%"></i></span>` : '';
-      return `<div class="hero ${taken.has(h.id) ? 'taken' : ''}${bwc}${myTurn && D.sel === h.id ? ' sel' : ''}" data-hero="${h.id}">${glyph(h, 64)}${mbar}<span class="nm">${h.name}</span>${n > 25 && !bw && !fl ? `<span class="ms ${n >= 65 ? 'hi' : n < 40 ? 'lo' : ''}">${msTxt}</span>` : ''}${oppBest >= 65 && !bw ? '<span class="om" title="상대 주력 영웅">◆</span>' : ''}${bwt}</div>`;
+      const mbar = '';
+      return `<div class="hero ${taken.has(h.id) ? 'taken' : ''}${bwc}${myTurn && D.sel === h.id ? ' sel' : ''}" data-hero="${h.id}">${glyph(h, 64)}${mbar}<span class="nm">${h.name}${!bw && !fl ? mstar(n, banTurn ? '상대 선수 최고 숙련' : '맡을 우리 선수 숙련') : ''}</span>${oppBest >= 65 && !bw ? '<span class="om" title="상대 주력 영웅">◆</span>' : ''}${bwt}</div>`;
     };
     // 상대 최근 경기: 이번 시즌 상대가 실제로 쓴 영웅(밴픽 준비용 정찰)
     const scout = app.st.results.filter(r => r.season === app.st.season && r.specA && (r.a === D.opp.id || r.b === D.opp.id)).slice(-3).reverse().map(r => {
@@ -2138,13 +2158,13 @@
       const dep = oppSt.map(p => { const t2 = G.topHeroes(p, 2); return t2.length > 1 ? { p, h: t2[0][0], gap: t2[0][1] - t2[1][1] } : null; }).filter(x => x && x.gap >= 15).sort((a, b) => b.gap - a.gap)[0];
       return `<p class="dim sc-note" title="이번 시즌 경기가 쌓이면 상대가 실제로 쓴 밴·픽이 보입니다">기록 없음 · 공개된 선수 정보로 본 요약</p><div class="sc-sum">
         <span class="sc-g"><span class="sc-k">역할</span>${roles.map(([r, c]) => `<span>${roleIcon(r)}${roleLabel(r)}${c > 1 ? '×' + c : ''}</span>`).join('')}</span>
-        <span class="sc-g"><span class="sc-k">주력</span>${mains.map(x => `<span class="sc-h ${taken.has(x.id) ? 'gone' : ''}" title="${G.HERO_BY_ID[x.id].name} · ${esc(x.p.name)} 숙련 ${Math.round(x.v)}">${glyph(G.HERO_BY_ID[x.id], 24)}<i>${Math.round(x.v)}</i></span>`).join('')}</span>
-        <span class="sc-g"><span class="sc-k">의존</span>${dep ? `<span title="1순위 영웅 숙련이 2순위보다 ${Math.round(dep.gap)} 높음"><b>${esc(dep.p.name)}</b>→${G.HERO_BY_ID[dep.h].name} +${Math.round(dep.gap)}</span>` : '<span class="dim">쏠린 선수 없음</span>'}</span></div>`; })() : '<p class="dim">이번 시즌에 치른 경기가 아직 없습니다.</p>';
+        <span class="sc-g"><span class="sc-k">주력</span>${mains.map(x => `<span class="sc-h ${taken.has(x.id) ? 'gone' : ''}" title="${G.HERO_BY_ID[x.id].name} · ${esc(x.p.name)} 숙련 ${Math.round(x.v)}">${glyph(G.HERO_BY_ID[x.id], 24)}${mstar(x.v)}</span>`).join('')}</span>
+        <span class="sc-g"><span class="sc-k">의존</span>${dep ? `<span title="1순위 영웅 숙련이 2순위보다 ${Math.round(dep.gap)} 높음"><b>${esc(dep.p.name)}</b>→${G.HERO_BY_ID[dep.h].name}</span>` : '<span class="dim">쏠린 선수 없음</span>'}</span></div>`; })() : '<p class="dim">이번 시즌에 치른 경기가 아직 없습니다.</p>';
     $app.innerHTML = `<div class="arena ps${G.OPS_V2 ? ' dv4' : ''}">
       ${arenaTop(`<button class="ar-leave" data-act="leaveDraft" title="Esc">나가기</button><span class="ar-set">${setText}</span>`, `<div class="turn ${myTurn ? 'mine' : ''}">${turnText}</div><div class="track${G.OPS_V2 ? ' v3' : ''}">${trackWrap}</div>`)}
       <div class="draft">
         ${sideSheet(0)}
-        <section class="dpool sheet"><p class="dp-key">${rfilter}${selBar || (G.OPS_V2 ? `<span class="dp-leg">${banTurn ? '숫자 = 상대 선수 최고 숙련' : '숫자 = 고르면 맡을 우리 선수 숙련'} · <b class="lg-hi">★</b>65+ <b class="lg-lo">▼</b>40 미만 · 숫자 없음 = 기본 25 · <span class="om">◆</span> 상대 주력</span>` : `<span>${banTurn ? '숫자는 상대 선수 가운데 가장 잘 다루는 사람의 숙련입니다.' : '숫자는 지금 고르면 맡게 될 우리 선수의 숙련입니다.'} <span class="om">◆</span> 상대 주력</span>`)}</p>
+        <section class="dpool sheet"><p class="dp-key">${rfilter}${selBar || (G.OPS_V2 ? `<span class="dp-leg">${banTurn ? '별 = 상대 선수 최고 숙련' : '별 = 고르면 맡을 우리 선수 숙련'} · <i class="mst s">★</i>60+ <i class="mst g">★</i>80+ · 마우스를 올리면 수치 · <span class="om">◆</span> 상대 주력</span>` : `<span>${banTurn ? '별은 상대 선수 가운데 가장 잘 다루는 사람의 숙련입니다(은 60+, 금 80+).' : '별은 지금 고르면 맡게 될 우리 선수의 숙련입니다(은 60+, 금 80+).'} <span class="om">◆</span> 상대 주력</span>`)}</p>
           <div class="dp-grid">${pool}</div>
           <div class="scout${G.OPS_V2 && !scout ? ' v3' : ''}"><h4>${esc(D.opp.name)} 최근 경기${D.opp.human ? '' : ` <span class="sc-sty" title="${G.aiStyle(D.opp).desc}">감독 성향 <b>${G.aiStyle(D.opp).label}</b></span>`}</h4>${scout || scoutEmpty}</div>
           <div class="tooltip">${tooltipHtml()}</div></section>
@@ -2171,18 +2191,17 @@
       const rows = starters.map(q => { const v = Math.round(G.mastery(q, hid)), on = D.assign[i] === q.id, j = D.assign.indexOf(q.id);
         const other = !on && j >= 0 ? G.HERO_BY_ID[D.myPicks[j]] : null;
         return `<button class="as2-p ${on ? 'on' : ''}" data-act="asgPick" data-i="${i}" data-id="${q.id}" aria-pressed="${on}" title="${other ? `고르면 ${esc(q.name)}와 ${esc(p ? p.name : '')}의 영웅을 서로 바꿉니다` : esc(q.name) + ' 숙련 ' + v}">
-          <span class="as2-pn">${esc(q.name)} ${roleIcon(q.role)}</span><span class="as2-pv ${mc(v)}">${v < 40 ? '▼' : v >= 65 ? '★' : ''}${v}</span>
-          <span class="as2-bar"><i class="${mc(v)}" style="width:${v}%"></i></span>${other ? `<span class="as2-now">지금 ${other.name}</span>` : ''}</button>`; }).join('');
+          <span class="as2-pn">${esc(q.name)} ${roleIcon(q.role)}</span><span class="as2-pv">${mstar(v)}</span>${other ? `<span class="as2-now">지금 ${other.name}</span>` : ''}</button>`; }).join('');
       return `<div class="as2-c">
         <div class="as2-stage">${unitPic(h, 3)}</div>
         <div class="as2-h"><b>${h.name}</b>${roleBadge(h.role)}</div>
-        <div class="as2-who">${p ? `<b>${esc(p.name)}</b> 숙련 <b class="${mc(m)}">${m}</b>${m < 40 ? '<span class="as2-warn">손에 익지 않은 영웅</span>' : ''}` : '맡을 선수 없음'}</div>
+        <div class="as2-who">${p ? `<b>${esc(p.name)}</b> ${mstar(m)}` : '맡을 선수 없음'}</div>
         <div class="as2-ps" role="group" aria-label="${h.name} 맡을 선수">${rows}</div></div>`;
     }).join('');
     const dup = new Set(D.assign).size !== D.assign.length;
     const S = app.st.series, setText = S ? `${weekLabel(app.st)} ${S.set}세트 <b>${S.wins[serMe(S, D)]} : ${S.wins[1 - serMe(S, D)]}</b>` : weekLabel(app.st);
     const oppRows = oppPicks.map((hid, k) => { const h = G.HERO_BY_ID[hid], q = app.st.players[oppAsg[k]], v = q ? Math.round(G.mastery(q, hid)) : 0;
-      return `<div class="as2-o"><span class="as2-os">${unitPic(h, 2, true)}</span><span class="as2-oi"><b>${h.name}</b>${roleBadge(h.role)}<span>${q ? esc(q.name) : '–'} · 숙련 <b class="${mc(v)}">${v}</b></span></span></div>`; }).join('');
+      return `<div class="as2-o"><span class="as2-os">${unitPic(h, 2, true)}</span><span class="as2-oi"><b>${h.name}</b>${roleBadge(h.role)}<span>${q ? esc(q.name) : '–'} ${mstar(v)}</span></span></div>`; }).join('');
     const tac = Object.entries(G.TACTICS).map(([k, t]) => `<label class="as2-t ${D.tactic === k ? 'on' : ''}"><input type="radio" name="tactic" value="${k}" ${D.tactic === k ? 'checked' : ''}><b>${t.label}</b><span>${t.desc}</span></label>`).join('');
     $app.innerHTML = `<div class="arena ps dv4 as2">
       ${arenaTop(`<button class="ar-leave" data-act="leaveDraft" title="Esc">밴픽 취소</button><span class="ar-set">${setText}</span>`, `<span class="ar-title">출전 명단과 전술</span>`, `<button class="primary stamp" data-act="startMatch" ${dup ? 'disabled' : ''}>경기 시작</button>`)}
@@ -2202,8 +2221,8 @@
       const h = G.HERO_BY_ID[hid], p = app.st.players[D.assign[i]], m = p ? Math.round(G.mastery(p, hid)) : 0;
       return `<div class="lu"><div class="lu-stage">${unitPic(h, 3)}</div>
         <b class="lu-h">${h.name}</b><span class="lu-r">${roleBadge(h.role)}</span>
-        <select data-assign="${i}" aria-label="${h.name} 맡을 선수">${starters.map(p => `<option value="${p.id}" ${D.assign[i] === p.id ? 'selected' : ''}>${esc(p.name)} 숙련 ${Math.round(G.mastery(p, hid))}</option>`).join('')}</select>
-        <div class="lu-m ${m < 40 ? 'lo' : ''}"><i style="width:${m}%"></i></div>${m < 40 ? '<span class="lu-warn">손에 익지 않은 영웅</span>' : ''}</div>`;
+        <select data-assign="${i}" aria-label="${h.name} 맡을 선수">${starters.map(p => `<option value="${p.id}" ${D.assign[i] === p.id ? 'selected' : ''}>${esc(p.name)}${mstarT(G.mastery(p, hid))}</option>`).join('')}</select>
+        <div class="lu-st">${mstar(m)}</div></div>`;
     }).join('');
     const dup = new Set(D.assign).size !== D.assign.length;
     const S = app.st.series, setText = S ? `${weekLabel(app.st)} ${S.set}세트 <b>${S.wins[serMe(S, D)]} : ${S.wins[1 - serMe(S, D)]}</b>` : weekLabel(app.st);
@@ -2246,7 +2265,7 @@
       M.acc += dt * G.TPS * M.speed * slow / 1000;
       while (M.acc >= 1 && !M.sim.ended) { M.sim.step(); M.acc -= 1; }
     }
-    if (M.sim.ended && !M.outro) setOutro(M, now);
+    if (M.sim.ended && !M.outro) setOutro(M, now + (M.sim.field && M.sim.field.arena ? 1200 : 0)); // 넥서스 전장: 넥서스가 무너지는 장면을 1.2초 보여 준 뒤 결과 띠
     drawMatch();
     if (M.sim.ended && !M.applied && now - M.outro.born > 1400) finishMatch();
     M.raf = requestAnimationFrame(loop);
@@ -2325,7 +2344,8 @@
           ${ab(h) ? `<div class="mc-ul" id="un${h.id}">${esc(G.ABIL[h.def.id].ult.name)}</div>` : ''}</div>
         <div class="mc-ft"><b class="kda" id="kd${h.id}" title="처치/죽음/도움"></b><small id="dm${h.id}" title="영웅에게 준 피해"></small><small class="gd" id="gd${h.id}" title="번 골드"></small><div class="sti" id="st${h.id}"></div></div></div>`;
     const tn = s => { const sp = s ? M.sb : M.sa; return `<div class="sb-team ${s ? 'r' : 'b'}">${crest(teamOf(sp.name, s), 40)}<div class="sb-tn"><div class="sb-nr"><b title="${esc(sp.name)}">${esc(sp.name)}</b>${us === s ? '<em>우리</em>' : ''}</div><span class="tac-l" data-side="${s}">${tacLabel(M, s)}</span></div></div>`; };
-    const st = s => `<div class="sb-st ${s ? 'r' : 'b'}"><span title="팀 골드">${IC_GOLD}<b id="mG${s}">0</b></span><span title="파괴한 포탑">${IC_TOW}<b id="mT${s}">0</b></span></div>`;
+    const AR = !!(sim.field && sim.field.arena); // 31차 넥서스 전장: 포탑 없음 → 넥서스 체력
+    const st = s => `<div class="sb-st ${s ? 'r' : 'b'}"><span title="팀 골드">${IC_GOLD}<b id="mG${s}">0</b></span>${AR ? `<span title="넥서스 체력" class="sb-nx"><i class="nx-ic"></i><b id="mN${s}">100%</b></span>` : `<span title="파괴한 포탑">${IC_TOW}<b id="mT${s}">0</b></span>`}</div>`;
     $app.innerHTML = `<div class="arena match-scr mv2">
       <header class="sb">${tn(0)}${st(0)}<div class="sb-plate"><div class="sb-score" id="mScore"></div><div class="sb-clock" id="mClock"></div></div>${st(1)}${tn(1)}</header>
       <div class="m-body">
@@ -2336,7 +2356,7 @@
       ${M.resumed ? '<div class="resumed">중단됐던 경기를 처음부터 다시 재생합니다. 그때 내린 지시대로 흘러가고, 지시는 더 바꿀 수 없습니다.</div>' : ''}
       <div class="ctl">
         <span class="pxseg">${[1, 2, 4, 8].map(s => `<button class="pxb${M.speed === s ? ' on' : ''}" data-speed="${s}">${s}배속</button>`).join('')}</span>
-        <button class="pxb" data-act="pause">일시정지</button><button class="pxb" data-act="skip">결과로 건너뛰기</button><span class="spacer"></span>
+        <button class="pxb" data-act="pause">일시정지</button><button class="pxb" data-act="skip">결과로 건너뛰기</button>${AR ? `<button class="pxb" data-act="cam" title="전체: 전장 전체를 한 화면에 고정 / 따라가기: 큰 싸움을 크게 따라감">카메라: ${(G.SETTINGS.arenaCam || 'B') === 'A' ? '전체' : '따라가기'}</button>` : ''}<span class="spacer"></span>
         ${us >= 0 ? `<span class="ctl-l">감독 지시</span><span class="pxseg">${Object.entries(G.TACTICS).map(([k, x]) => `<button class="pxb${M.sim.teams[us].spec.tactic === k ? ' on' : ''}" data-livetac="${k}" title="${x.desc}" ${M.resumed ? 'disabled' : ''}>${x.label}</button>`).join('')}</span>` : ''}
       </div>
       <div class="mv2-bot"><div class="mc-row b">${sim.heroes.filter(h => h.team === 0).map(card).join('')}</div>
@@ -2365,8 +2385,20 @@
     const M = app.match, cv = document.getElementById('cv'); if (!M || !cv) return;
     const wrap = cv.parentElement, W = Math.floor(wrap.clientWidth), top = wrap.getBoundingClientRect().top;
     const scr0 = document.querySelector('.match-scr'); if (scr0) scr0.classList.add('fitm'); // 카드 늘이기를 잠시 끄고 원래 높이로 잰다
-    const restOf = () => (document.querySelector('.match-scr .ctl')?.offsetHeight || 40) + (document.querySelector('.match-scr .teams2, .match-scr .mv2-bot')?.offsetHeight || 200) + (M.v2 ? 36 : 60); // v2: 블록 사이 간격 합(10+8+10)+여유 8
+    const hOf = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().height : 0; }, restOf = () => (hOf('.match-scr .ctl') || 40) + (hOf('.match-scr .teams2, .match-scr .mv2-bot') || 200) + (M.v2 ? 36 : 60); // 화면 높이(1440p 에선 아래 칸에 zoom 이 걸려 offsetHeight 와 다름) // v2: 블록 사이 간격 합(10+8+10)+여유 8
     let avail = window.innerHeight - top - restOf(); const BH = 150;
+    if (M.sim && M.sim.field) { // 넓은 전장(B안): 전장 전체가 늘 보이게 화면 너비·남은 높이에 맞춰 배율(0.25 단위)을 고른다. 넥서스·포탑·체력바 잘림 없음
+      if (scr0) scr0.classList.remove('roomy');
+      avail = window.innerHeight - top - restOf(); if (scr0) scr0.classList.remove('fitm');
+      const FW = G.MAP.W / 2, FH = (G.MAP.H + 40) / 2; let Zf = Math.max(1.25, Math.floor(Math.min(W / FW, avail / FH) * 4) / 4), Hf = Math.round(FH * Zf);
+      G.ARENA_CAM = G.SETTINGS.arenaCam || 'B';
+      if (M.sim.field.arena && G.ARENA_CAM === 'B') { // 31차 자동 관전: 전장 너비에 맞춘 배율(영웅이 작아지지 않게), 세로는 남은 높이 전부 — 카메라가 싸움을 따라 위아래로
+        Zf = Math.max(1.5, Math.floor(W / FW * 4) / 4); Zf = Math.min(Zf, Math.max(1.5, Math.floor(avail / (FH * 0.55) * 4) / 4)); Hf = Math.max(240, Math.min(Math.round(FH * Zf), Math.floor(avail))); }
+      if (cv.width !== W || cv.height !== Hf) { cv.width = W; cv.height = Hf; }
+      cv.style.width = W + 'px'; cv.style.height = Hf + 'px'; M.zoom = Zf; M.top = 0;
+      const fb = document.querySelector('.match-scr .feedbox'); if (fb) { const feed = fb.querySelector('.feed'); fb.open = fb.dataset.user === '1'; if (feed) { feed.style.maxHeight = ''; feed.style.height = ''; } }
+      return;
+    }
     const Z = G.MATCH_ZOOM || (W >= 1500 && avail >= 4 * 140 ? 4 : 3);
     if (M.v2 && scr0) { scr0.classList.toggle('roomy', Z === 4); avail = window.innerHeight - top - restOf(); } // v2: 큰 카드(roomy)로 바꾼 뒤 다시 잰다
     const H = Z === 4 ? Math.min(M.v2 && G.ARENA_ART ? 800 : 640, Math.floor(avail / 4) * 4) : M.v2 && G.ARENA_ART ? Math.max(Math.round(BH * 3 * 0.9), Math.min(540, Math.floor(avail / 3) * 3)) : Math.round(BH * 3 * 0.9); // v2+경기장 그림: 1080p 빈 공간을 경기장으로 채움(버퍼 밖은 그림이 그림) // Z3 = 135줄(지금 화면과 같은 높이)
@@ -2394,7 +2426,8 @@
     const smul = sim.siegeMul ? sim.siegeMul() : 1, sp = smul > 1 ? ` · 압박 +${Math.round((smul - 1) * 100)}%` : ''; // 후반 압박(BO3 형식) 지금 배수
     document.getElementById('mClock').textContent = M.v2 ? clk + sp : `${clk}  포탑 ${sim.teams[0].towers} : ${sim.teams[1].towers}${sp}`;
     if (M.v2 && (full || sim.tick % 5 === 0)) for (const t of [0, 1]) { const g = sim.heroes.reduce((a, h) => a + (h.team === t ? h.st.gold : 0), 0), ge = document.getElementById('mG' + t), te = document.getElementById('mT' + t);
-      if (ge) ge.textContent = g >= 1000 ? (g / 1000).toFixed(1) + 'k' : Math.round(g); if (te) te.textContent = sim.teams[t].towers; }
+      if (ge) ge.textContent = g >= 1000 ? (g / 1000).toFixed(1) + 'k' : Math.round(g); if (te) te.textContent = sim.teams[t].towers;
+      const ne = document.getElementById('mN' + t), nx = sim.nex && sim.nex[t]; if (ne && nx) ne.textContent = Math.max(0, Math.ceil(nx.hp / nx.maxHp * 100)) + '%'; }
     M.skMax = M.skMax || {};
     for (const h of sim.heroes) {
       const el = document.getElementById('pr' + h.id); if (!el) continue;
@@ -2475,7 +2508,7 @@
       <div class="rs-head"><div class="rs-board">${[0, 1].map(s => { const sp = s ? M.sb : M.sa, us = D.side === s, stp = us ? `<span class="rs-stamp">${won ? '승리' : '패배'}</span>` : '';
           const tm = `<div class="rs-tm ${s ? 'ink-r' : 'ink-b'}${us ? ' us' : ''}">${stp}${crest(teamOf(sp.name, s), 32)}<div><b>${esc(sp.name)}</b>${us ? '<span class="ds-us">우리</span>' : ''}${us && serTxt ? serTxt : ''}</div></div>`;
           return s ? `<div class="rs-sc"><div><b class="ink-b">${res.teams[0].kills}</b> : <b class="ink-r">${res.teams[1].kills}</b></div><span>처치</span></div>${tm}` : tm; }).join('')}</div>
-        <table class="rs-kv rs-meta"><tr><th>결말</th><td>${res.reason}</td></tr><tr><th>시간</th><td>${rec.minutes}분</td></tr><tr><th>포탑</th><td>${res.teams[0].towers} : ${res.teams[1].towers}</td></tr></table>
+        <table class="rs-kv rs-meta"><tr><th>결말</th><td>${res.reason}</td></tr><tr><th>시간</th><td>${rec.minutes}분</td></tr><tr><th>${res.fm && res.fm.arena ? '넥서스' : '포탑'}</th><td>${res.fm && res.fm.arena ? `${res.teams[0].nex ?? '-'}% : ${res.teams[1].nex ?? '-'}%` : `${res.teams[0].towers} : ${res.teams[1].towers}`}</td></tr></table>
         ${more ? nextSetBtns(S, 'primary stamp') : '<button class="primary stamp" data-act="toHome">계속</button>'}</div>
       <div class="rs-body">${mvp ? mvpCard(mvp, res) : '<div></div>'}${matchNotes(res, D.side, M.sa, M.sb)}</div>
       <div class="rs-flow">${goldGraph(res, D.side)}${turningPoints(res, D.side)}</div>
@@ -2595,6 +2628,7 @@
       case 'sysMenu': app.overlay = app.overlay === 'sys' ? null : 'sys'; return render();
       case 'toMainMenu': save(); if (app.unwatch) { app.unwatch(); app.unwatch = null; } app.online = null; G.myTeamId = G.onlineUid = null; app.overlay = null; app.screen = 'menu'; return render();
       case 'pause': return togglePause();
+      case 'cam': { G.SETTINGS.arenaCam = (G.SETTINGS.arenaCam || 'B') === 'A' ? 'B' : 'A'; saveSettings(); G.ARENA_CAM = G.SETTINGS.arenaCam; const b = document.querySelector('[data-act="cam"]'); if (b) b.textContent = '카메라: ' + (G.ARENA_CAM === 'A' ? '전체' : '따라가기'); if (app.match && app.match.fx) app.match.fx.camX = null; fitMatchCanvas(); return; }
       case 'autoMatch': if (!G.COACH_TEST) return; // 사람 구단 자동 밴픽은 시험 도구 전용(?coach=1)
       // fall through
       case 'toDraft': if (needEmerg()) { app.emerg = act; return render(); } return act === 'toDraft' ? startDraft() : autoMatch();

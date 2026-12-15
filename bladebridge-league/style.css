@@ -1179,12 +1179,13 @@ section.nm { padding: 12px 16px 14px; margin-bottom: 14px; }
 .r2 h3 { margin: 0 0 4px; font-size: 12px; color: var(--dm); font-weight: 400; }
 .r2 .dm { color: var(--dm); }
 /* 머리: 큰 승패 글자 + 점수판(우리 팀 쪽에 도장 테두리) */
-.r2-top { display: grid; grid-template-columns: 200px 1fr 200px; align-items: center; margin: 0 -16px; padding: 12px 16px; background: var(--s1); box-shadow: inset 0 -2px 0 var(--k), inset 0 -4px 0 var(--s2); }
+.r2-top { display: grid; grid-template-columns: 200px minmax(0, 1fr) 200px; align-items: center; margin: 0 -16px; padding: 12px 16px; background: var(--s1); box-shadow: inset 0 -2px 0 var(--k), inset 0 -4px 0 var(--s2); }
 .r2.win .r2-top { box-shadow: inset 0 -2px 0 var(--k), inset 0 -4px 0 var(--au-d), inset 0 4px 0 var(--au); }
 .r2.lose .r2-top { box-shadow: inset 0 -2px 0 var(--k), inset 0 -4px 0 var(--s2), inset 0 4px 0 #5a3a36; }
 .r2-word { font-size: 48px; line-height: 52px; font-weight: 700; letter-spacing: 2px; text-shadow: 3px 3px 0 var(--k); }
 .r2.win .r2-word { color: #f2d27a; } .r2.lose .r2-word { color: #9aa1a8; }
-.r2-board { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; }
+.r2-board { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 18px; min-width: 0; }
+.r2-tm > div { min-width: 0; } /* 긴 구단 이름: 말줄임(옆 '승리' 글자와 겹치지 않게) */
 .r2-tm { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 10px; }
 .r2-tm.r { flex-direction: row-reverse; text-align: right; }
 .r2-tm b { display: block; font-size: 24px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1250,7 +1251,7 @@ section.nm { padding: 12px 16px 14px; margin-bottom: 14px; }
 @media (max-width: 1400px) {
   .mv2 .m-result { padding: 10px; }
   .r2 { gap: 8px; padding: 0 12px 10px; }
-  .r2-top { padding: 8px 12px; grid-template-columns: 150px 1fr 150px; margin: 0 -12px; }
+  .r2-top { padding: 8px 12px; grid-template-columns: 150px minmax(0, 1fr) 150px; margin: 0 -12px; }
   .r2-word { font-size: 48px; line-height: 42px; }
   .r2-sc b { font-size: 36px; line-height: 36px; } .r2-tm b { font-size: 24px; }
   .r2-mid { grid-template-columns: 360px 1fr; }
@@ -1272,7 +1273,7 @@ section.nm { padding: 12px 16px 14px; margin-bottom: 14px; }
 /* 1080p: 결과 창을 넓히고 글자를 키운다 */
 @media (min-width: 1700px) and (min-height: 1000px) {
   .r2 { width: min(1540px, 100%); gap: 14px; padding: 0 22px 18px; }
-  .r2-top { margin: 0 -22px; padding: 16px 22px; grid-template-columns: 240px 1fr 240px; }
+  .r2-top { margin: 0 -22px; padding: 16px 22px; grid-template-columns: 240px minmax(0, 1fr) 240px; }
   .r2-word { font-size: 72px; line-height: 70px; }
   .r2-sc b { font-size: 48px; line-height: 56px; } .r2-sc span { font-size: 12px; } .r2-tm b { font-size: 24px; line-height: 28px; } .r2-tm em { font-size: 12px; }
   .r2-mid { grid-template-columns: 520px 1fr; gap: 16px; }
@@ -1286,7 +1287,7 @@ section.nm { padding: 12px 16px 14px; margin-bottom: 14px; }
   .r2 .g2 { font-size: 10px; font-family: "Galmuri9", var(--px); }
   .r2-pane[data-pane="d"] { font-size: 12px; }
 }
-.r2-tm { justify-self: end; } .r2-tm.r { justify-self: start; } .r2-tm > div { min-width: 0; }
+.r2-tm { justify-self: end; max-width: 100%; } .r2-tm.r { justify-self: start; } .r2-tm > div { min-width: 0; }
 .r2-tm .crest { margin: 0 !important; }
 .mv2 .pxb.on:hover { background: #e6dcc6; }
 /* 초상 뒤 대체 글자: 그림이 있으면 숨김 */
@@ -1508,6 +1509,7 @@ h2 .rs2-v { float: right; }
 .rc2:hover { box-shadow: 0 0 0 2px #f2d27a, 3px 3px 0 2px rgba(40, 24, 10, .35); }
 .rc2.st:hover { box-shadow: 0 0 0 2px #f2d27a, inset 0 0 0 2px #c9a24a, 3px 3px 0 2px rgba(40, 24, 10, .35); }
 .rc2-n { font-size: 24px; line-height: 24px; font-weight: 400; color: #1b120c; }
+.rc2-n.l { font-size: 18px; } .rc2-n.xl { font-size: 15px; } /* 긴 이름(12자 한도): 글씨를 줄여 전부 보이게 */
 .rc2-ovr { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .rc2-ovr small { font-size: 12px; line-height: 12px; color: #98a0a7; text-shadow: none; }
 .rc2-ct { position: absolute; left: 0; bottom: 0; display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 12px; padding: 3px 6px; background: #b8362b; color: #fbe9d0; }
@@ -1677,9 +1679,10 @@ h2 .rs2-v { float: right; }
 .rp2 h3 { margin-bottom: 4px; }
 .rp2-c { gap: 2px; padding: 4px 8px; }
 /* 이적 v3 보완(GPT 20차): 비교 대상 고르기, 방출 뒤 조건 */
-.mk3-vsp { display: flex; align-items: center; gap: 3px; flex-wrap: nowrap; overflow: hidden; font-size: 12px; }
+.mk3-vsp { display: flex; align-items: center; gap: 3px; flex-wrap: nowrap; overflow: hidden; font-size: 12px; } /* 야간: 버튼을 같은 폭으로 나눠 5명이어도 이름 앞 3~5글자는 보이게 */
+.ps .mk3-vsp button[data-id=""] { flex: none; }
 .mk3-vsp > .dim { flex: none; margin-right: 2px; white-space: nowrap; }
-.ps .mk3-vsp button { flex: 0 1 auto; min-width: 30px; max-width: 72px; font-size: 12px; padding: 0 5px; min-height: 0; line-height: 18px; box-shadow: none; border: 2px solid #b8a67e; background: #efe6d0; color: #2a211a; }
+.ps .mk3-vsp button { flex: 1 1 0; min-width: 0; max-width: 96px; font-size: 12px; padding: 0 5px; min-height: 0; line-height: 18px; box-shadow: none; border: 2px solid #b8a67e; background: #efe6d0; color: #2a211a; }
 .ps .mk3-vsp button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps .mk3-vsp button.on { border-color: #c9a24a; background: #2a211a; color: #f2d27a; }
 .mk3-rel { margin: 0; font-size: 12px; line-height: 1.4; }
@@ -2430,7 +2433,7 @@ h2 .rs2-v { float: right; }
 .tv4-r.sub { background: rgba(255,255,255,.22); }
 .tv4-face img, .tv4-face canvas { width: 32px; height: 32px; image-rendering: pixelated; display: block; }
 .tv4-id { display: flex; flex-direction: column; min-width: 0; }
-.tv4-id .pname { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv4-id .pname { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; margin-left: -2px; }
 .tv4-id small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv4-cond { display: grid; grid-template-columns: 24px 1fr; grid-template-rows: auto auto; column-gap: 4px; font-size: 12px; }
 .tv4-cond b { grid-row: span 2; font-size: 15px; text-align: right; }
@@ -2442,7 +2445,7 @@ h2 .rs2-v { float: right; }
 .tv4-opts button { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 49px; padding: 3px 0; font-size: 10.5px; line-height: 1.1; }
 .tv4-opts button.on { background: #2a2530; color: #f5e6c4; box-shadow: inset 0 0 0 2px #d9a441; }
 .tv4-grow { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
-.tv4-xp { display: grid; grid-template-columns: 14px 22px 54px; align-items: center; gap: 3px; font-size: 11px; }
+.tv4-xp { display: grid; grid-template-columns: auto 22px 54px; align-items: center; gap: 3px; font-size: 11px; }
 .tv4-xp b { font-size: 12px; text-align: right; }
 .tv4-xp i { height: 7px; background: #d9cdb2; position: relative; overflow: hidden; }
 .tv4-xp i u { position: absolute; left: 0; top: 0; bottom: 0; background: #7a6a52; }
@@ -2473,3 +2476,29 @@ button.letter { width: auto; box-sizing: border-box; border-top: 8px solid #8a7a
 .l-sign { margin-top: auto; }
 .l-terms > b.l-no { color: #9a8f7a; font-weight: 400; }
 .ps .pr-tro { all: unset; position: absolute; cursor: pointer; } .ps .pr-tro:focus-visible { outline: 2px solid #d9a441; }
+/* 숙련 별(12-14): 밴픽·출전 명단·온라인 준비. 은별 60~79, 금별 80~100. 초상을 가리지 않게 이름 줄 오른쪽 끝에 작게 */
+.mst { font-style: normal; font-size: 11px; line-height: 1; display: inline-block; text-shadow: 1px 1px 0 #0b0a0c, -1px 0 0 #0b0a0c, 0 -1px 0 #0b0a0c; cursor: help; vertical-align: 1px; margin-left: 2px; }
+.mst.s { color: #d6dde6; } .mst.g { color: #f2c14e; }
+.nm .mst { font-size: 10px; margin-left: 1px; }
+.ds-top > span { position: relative; } .ds-top .mst { position: absolute; right: -2px; bottom: -2px; margin: 0; }
+.lu-st { min-height: 12px; margin-top: 4px; text-align: center; }
+/* 남는 높이 채우기 잴 때(fillRoom): 늘이기 끄고 내용 높이만 */
+.room.fill-m > *, .room.fill-m > * > * { height: auto !important; min-height: 0 !important; flex: none !important; }
+.room.fill-m > * { align-content: start !important; align-items: start !important; }
+/* 남는 높이(12-14 2차 피드백 2번): 훈련은 선수 줄이, 도감은 역할 줄·능력 칸이 세로로 늘어나 화면 아래를 채운다 */
+.desk.o2 .room-training { display: flex; flex-direction: column; }
+.desk.o2 .room-training > .tv4 { flex: 1 0 auto; }
+.desk.o2 .room-training .tv4-list { flex: 1 1 auto; }
+.desk.o2 .room-training .tv4-list > * { flex: 1 0 auto; }
+.cx3 .cx-list { display: flex; flex-direction: column; }
+.cx3 .cx-list > .cx-role { flex: 1 0 auto; }
+.cx3 .cx-page { display: flex; flex-direction: column; }
+.cx3 .cx-page > .cx3-ab { flex: 1 0 auto; }
+.rc2-s { padding: 0 10px; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rc2-s b { color: var(--text); }
+/* 31차 넥서스 전장: 머리띠 넥서스 체력 */
+.sb-nx { display: inline-flex; align-items: center; gap: 4px; }
+.sb-nx .nx-ic { display: inline-block; width: 8px; height: 8px; transform: rotate(45deg); background: #8fd8ff; box-shadow: 0 0 0 1px #0b0a0c; }
+.sb-st.r .sb-nx .nx-ic { background: #ff9a8a; }
+
+/* 야간(12-14): 1440p 경기 화면 — 운영 화면처럼 점수판·조작 줄·아래 선수 칸·결과 창을 1080p 배치의 4/3 배로(전장 캔버스는 fitMatchCanvas 가 따로 맞춤) */
+@media (min-width: 2400px) and (min-height: 1300px) { .mv2 .sb, .mv2 .ctl, .mv2 .mv2-bot, .mv2 .r2 { zoom: 1.3333; } }

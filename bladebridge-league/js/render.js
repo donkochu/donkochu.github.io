@@ -5,7 +5,8 @@
   G.ROLE_COLOR = ROLE_COLOR;
   const PX = 2, PAD = 20;
   // 전장 세로 표시 배율: 전투 좌표(시뮬)는 그대로, 화면에서만 다리 가운데선 기준으로 세로 간격을 늘린다(G.ARENA_YS, 기본 1.25)
-  const YS = () => G.ARENA_YS || 1.25; // GPT 결정(12-13): B안 1.25
+  let FIELD = false; // 넓은 전장(12-14 B안, sim.field): 세로 늘림 없이 전장 전체를 한 화면에
+  const YS = () => FIELD ? 1 : G.ARENA_YS || 1.25; // GPT 결정(12-13): B안 1.25
   const Yb = y => (G.MAP.CY + (y - G.MAP.CY) * YS() + PAD) / PX; // 시뮬 y → 버퍼 y
   G.PIXEL_FONT = '"Galmuri11", "Galmuri9", monospace';
   G.SETTINGS_DEFAULT = { speed: 2, shake: true, flash: true, nums: true, names: false, sound: true, vol: 0.6 }; // 설정 '기본값으로 되돌리기'
@@ -145,6 +146,8 @@
     for (const e of ['fire', 'ice', 'lightning', 'wind', 'poison', 'light', 'dark', 'physical', 'earth']) { add('hit_' + e, 16, 16, 4, 55, 0, 8, 8); add('cast_' + e, 32, 32, 4, 75, 0, 16, 26); add('burst_' + e, 48, 48, 6, 55, 0, 24, 26); add('zone_' + e, 96, 40, 6, 95, 1, 48, 20); }
     for (const id of ['hawkeye', 'repeater', 'arrowrain', 'gunner', 'hunter', 'pyro', 'storm', 'frostwitch', 'sandmage', 'soulmage', 'starlight', 'drummer', 'spirit', 'chainer', 'blossom']) add('projectile_' + id, 16, 8, 4, 70, 1, 8, 4);
     for (const id of ['boulder', 'frostwall', 'turtle', 'steelbear', 'redaxe', 'lancer', 'monk', 'berserker', 'viper', 'gale', 'moonshade', 'jester', 'hawkeye', 'repeater', 'gunner', 'hunter', 'storm', 'frostwitch', 'sandmage', 'soulmage', 'drummer', 'spirit', 'chainer', 'blossom']) add('ult_' + id, 128, 96, 9, 55, 0, 64, 88);
+    if (!G.SKILL_ART_IDS) G.SKILL_ART_IDS = Object.keys(G.FX_EL); // 영웅 전용 일반 스킬 그림: GPT skills_30.zip(12-14) 30명 전부. 288×48 6컷, 기준점 (24,40), 3번째 컷 = 적중
+    for (const id of G.SKILL_ART_IDS) add('skill_' + id, 48, 48, 6, 60, 0, 24, 40);
     add('heal_pad_on', 40, 20, 4, 140, 1, 20, 10); add('heal_pad_off', 40, 20, 1, 0, 0, 20, 10); add('heal_burst', 64, 48, 6, 65, 0, 32, 40);
   })();
   const fxs = n => { const o = FXS[n]; return o && o.ok ? o : null; };
@@ -157,7 +160,8 @@
   function drawFxList(ctx, list, now, SX, T0, Z, sx, sy) {
     for (const a of list) {
       const o = fxs(a.n); if (!o) continue;
-      const t = now - a.born, fi = o.loop ? Math.floor(t / o.ms) % o.s.frames : Math.min(o.s.frames - 1, Math.floor(t / o.ms));
+      const t = now - a.born; if (t < 0) continue; // 아직 시작 전(범위 스킬: 떨어지는 순간에 맞춰 늦게 시작)
+      const fi = o.loop ? Math.floor(t / o.ms) % o.s.frames : Math.min(o.s.frames - 1, Math.floor(t / o.ms));
       const p = prescaled(o, Z * a.k), X = Math.round(SX(a.x)) + sx, Y = Math.round((a.y - T0) * Z) + sy;
       if (a.alpha != null) ctx.globalAlpha = a.alpha;
       if (a.rot) { ctx.save(); ctx.translate(X, Y); ctx.rotate(a.rot); blit(ctx, p.im, p.s, fi, 0, 0, p.k, false); ctx.restore(); }
@@ -182,6 +186,79 @@
 
   // ---------- 배경 굽기 ----------
   const bgCache = {};
+  // ---------- 31차 넥서스 전장 그림(img/arena31, 1px = 전장 1칸 = 영웅 원본 1px. tools/arena31/gen_art.py 로 생성) ----------
+  const A31 = { img: {}, pre: new Map() };
+  function aImg(path) { let im = A31.img[path]; if (!im && typeof Image !== 'undefined') { im = new Image(); im.src = path; A31.img[path] = im; } return im && im.complete && im.naturalWidth ? im : null; }
+  // 바닥을 화면 배율 k(화면 px / 전장 1칸)로 한 번만 키워 둔다(최근접 이웃) → 카메라가 움직여도 정수 px 로만 옮겨 무늬가 흔들리지 않음
+  function a31ground(k) { const im = aImg('img/arena31/ground.png'); if (!im) return null; const key = k.toFixed(4); let c = A31.pre.get(key);
+    if (!c) { c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(im, 0, 0, c.width, c.height); A31.pre.clear(); A31.pre.set(key, c); }
+    return c; }
+  // 자동 관전 카메라(B): 큰 싸움·넥서스 공격·동시 교전 중 가장 무게가 큰 무리를 부드럽게 따라감. 자주 바꾸지 않게 지금 무리를 1.35배 더 쳐 줌
+  function arenaCamTarget(F, sim, VW, VH) {
+    const pts = [], hs = sim.heroes.filter(h => !h.dead), X = u => u.x / PX, Y = u => Yb(u.y);
+    for (const h of hs) { let w = 1; for (const e of hs) if (e.team !== h.team && Math.hypot(e.x - h.x, e.y - h.y) < 300) { w = 3; break; } pts.push({ x: X(h), y: Y(h) - 14, w }); }
+    for (const n of F.structs) if (n.kind === 'core' && n.hitT != null && sim.tick - n.hitT < 30) pts.push({ x: X(n), y: Y(n) - 20, w: 5 });
+    if (!pts.length) return { x: F.camX ?? BW_ / 2, y: F.camY ?? BH_ / 2 };
+    const R = Math.min(VW, VH) * 0.42; let best = null;
+    for (const c of pts) { let sc = 0, sx = 0, sy = 0; for (const q of pts) if (Math.abs(q.x - c.x) < R * 1.3 && Math.abs(q.y - c.y) < R) { sc += q.w; sx += q.x * q.w; sy += q.y * q.w; }
+      const cx = sx / sc, cy = sy / sc; if (F.camX != null && Math.abs(cx - F.camX) < R && Math.abs(cy - F.camY) < R) sc *= 1.35; if (!best || sc > best.sc) best = { sc, x: cx, y: cy }; }
+    return best;
+  }
+  let BW_ = 600, BH_ = 380;
+
+  // 넓은 전장 배경(12-14 B안): 풀밭 + 가운데 돌길(floor_gen 그림) + 진영 광장 + 바위·수풀(G.FIELD_DEF 자리 그대로). 버퍼 1px = 시뮬 2
+  const FLOOR = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: 'img/arena_v4/floor_gen.png' }) : null;
+  if (FLOOR) FLOOR.onerror = () => { FLOOR.failed = true; };
+  function bakeField(sim) {
+    const ready = FLOOR && FLOOR.complete && FLOOR.naturalWidth, key = 'field|' + (ready ? 1 : 0);
+    if (bgCache[key]) return bgCache[key];
+    const { W, H, CY } = G.MAP, BW = W / PX, BH = (H + PAD * 2) / PX, [c, x] = mk(BW, BH), r = prng(11), F = sim.field;
+    // 풀밭: 세 가지 녹색 디더 + 풀포기
+    const gr = ['#2f4a2c', '#36532f', '#3c5c33', '#426438'];
+    for (let y = 0; y < BH; y++) for (let i = 0; i < BW; i++) { const n = r(); x.fillStyle = gr[n < 0.5 ? 1 : n < 0.8 ? 2 : n < 0.93 ? 0 : 3]; x.fillRect(i, y, 1, 1); }
+    for (let k = 0; k < 420; k++) { const px = Math.floor(r() * BW), py = Math.floor(r() * BH); x.fillStyle = r() < 0.5 ? '#4f7340' : '#577d46'; x.fillRect(px, py, 1, 2); x.fillRect(px + 1, py - 1, 1, 2); }
+    for (let k = 0; k < 40; k++) { const px = Math.floor(r() * BW), py = Math.floor(r() * BH); x.fillStyle = ['#d8c96a', '#c9d6e8', '#d99ab0'][k % 3]; x.fillRect(px, py, 1, 1); } // 들꽃
+    // 돌길: 가운데 미니언 길(세로 ±52) + 진영 광장. 가장자리는 들쭉날쭉
+    const laneT = Yb(CY - 52), laneB = Yb(CY + 52), plaza = (bx, by) => { for (const cx of [35 + 10, BW - 45]) { const dx = (bx - cx) / 62, dy = (by - Yb(CY)) / 70; if (dx * dx + dy * dy < 1) return true; } return false; };
+    const inStone = (bx, by) => (by >= laneT && by <= laneB) || plaza(bx, by);
+    const [m, mx] = mk(BW, BH);
+    if (ready) { for (let yy = 0; yy < BH; yy += FLOOR.naturalHeight) for (let xx = 0; xx < BW; xx += FLOOR.naturalWidth) mx.drawImage(FLOOR, xx, yy); mx.fillStyle = 'rgba(40,34,30,0.28)'; mx.fillRect(0, 0, BW, BH); }
+    else { const st = ['#7d776d', '#857f74', '#747067', '#8c857a']; for (let y = 0; y < BH; y += 5) { let px = -Math.floor(r() * 8); while (px < BW) { const w = 6 + Math.floor(r() * 6); mx.fillStyle = st[Math.floor(r() * 4)]; mx.fillRect(px, y, w, 5); mx.fillStyle = '#5a554d'; mx.fillRect(px + w - 1, y, 1, 5); mx.fillRect(px, y + 4, w, 1); px += w; } } }
+    const img = mx.getImageData(0, 0, BW, BH).data, out = x.getImageData(0, 0, BW, BH), od = out.data;
+    for (let by = 0; by < BH; by++) for (let bx = 0; bx < BW; bx++) {
+      const jag = (r() < 0.5 ? 1 : 0) + ((bx * 7 + by * 3) % 5 === 0 ? 1 : 0), i = (by * BW + bx) * 4;
+      if (inStone(bx, by + jag) && inStone(bx, by - jag)) { od[i] = img[i]; od[i + 1] = img[i + 1]; od[i + 2] = img[i + 2]; }
+      else if (inStone(bx, by + 2) || inStone(bx, by - 2) || inStone(bx + 2, by) || inStone(bx - 2, by)) { od[i] = 0x2a; od[i + 1] = 0x3a; od[i + 2] = 0x26; } // 돌길 테두리 그늘
+    }
+    x.putImageData(out, 0, 0);
+    // 위아래 끝: 절벽 그늘(전장 밖)
+    for (let y = 0; y < 10; y++) { x.fillStyle = `rgba(10,12,14,${0.85 - y * 0.07})`; x.fillRect(0, y, BW, 1); x.fillRect(0, BH - 1 - y, BW, 1); }
+    // 바위: 그림자 → 몸통 → 윗면 빛 → 외곽선
+    for (const rk of F.rocks) {
+      const cx = Math.round(rk.x / PX), cy = Math.round(Yb(rk.y)), R = Math.round(rk.r / PX) + 1, Hh = Math.round(R * 1.1);
+      const ell = (ox, oy, rx, ry, col) => { x.fillStyle = col; for (let i = -rx; i <= rx; i++) { const h = Math.round(Math.sqrt(Math.max(0, 1 - (i / (rx + 0.5)) ** 2)) * ry); x.fillRect(cx + ox + i, cy + oy - h, 1, h * 2 + 1); } };
+      ell(2, 3, R + 1, Math.round(R * 0.45), 'rgba(0,0,0,0.35)');
+      ell(0, -Math.round(Hh * 0.35), R + 1, Math.round(Hh * 0.75) + 1, '#1d1b1a');
+      ell(0, -Math.round(Hh * 0.35), R, Math.round(Hh * 0.75), '#5f5a55');
+      ell(-1, -Math.round(Hh * 0.5), R - 2, Math.round(Hh * 0.55), '#77716a');
+      ell(-2, -Math.round(Hh * 0.7), Math.max(2, R - 5), Math.round(Hh * 0.3), '#928b82');
+      x.fillStyle = '#4a4642'; for (let k = 0; k < 5; k++) { const a = r() * Math.PI * 2, d = r() * R * 0.6; x.fillRect(Math.round(cx + Math.cos(a) * d), Math.round(cy - Hh * 0.35 + Math.sin(a) * d * 0.5), 2, 1); }
+      x.fillStyle = '#4f7340'; for (let k = 0; k < 3; k++) x.fillRect(cx - R + Math.floor(r() * R * 2), cy + Math.round(Hh * 0.3), 1, 2); // 바위 밑 풀
+    }
+    // 수풀: 잎 덩어리(어두운 테두리 → 녹색 → 윗쪽 밝은 잎). 영웅이 들어가면 반투명으로 보인다
+    for (const b of F.bushes) {
+      const cx = b.x / PX, cy = Yb(b.y), rx = b.rx / PX, ry = b.ry / PX, rb = prng(100 + b.i * 17), blobs = [];
+      for (let k = 0; k < 26; k++) { const a = rb() * Math.PI * 2, d = Math.sqrt(rb()) * 0.78; blobs.push({ x: cx + Math.cos(a) * rx * d, y: cy + Math.sin(a) * ry * d, r: 4 + rb() * 4 }); }
+      blobs.sort((p, q) => p.y - q.y);
+      const disc = (bx, by, rr, col) => { x.fillStyle = col; for (let yy = -Math.ceil(rr); yy <= rr; yy++) { const w = Math.floor(Math.sqrt(Math.max(0, rr * rr - yy * yy))); x.fillRect(Math.round(bx - w), Math.round(by + yy), w * 2 + 1, 1); } };
+      for (const o of blobs) disc(o.x + 1, o.y + 2, o.r + 1, 'rgba(0,0,0,0.3)');
+      for (const o of blobs) disc(o.x, o.y, o.r + 1, '#14261a');
+      for (const o of blobs) { disc(o.x, o.y, o.r, '#24452a'); disc(o.x - 1, o.y - 1, o.r * 0.7, '#2f5a32'); disc(o.x - 1.5, o.y - 2, o.r * 0.35, '#3f7240'); }
+      x.fillStyle = '#5c9150'; for (let k = 0; k < 40; k++) { const a = rb() * Math.PI * 2, d = Math.sqrt(rb()) * 0.8; x.fillRect(Math.round(cx + Math.cos(a) * rx * d), Math.round(cy + Math.sin(a) * ry * d), 1, 1); }
+    }
+    if (ready || (FLOOR && FLOOR.failed) || !FLOOR) bgCache[key] = c;
+    return c;
+  }
   function bakeBg(colors) {
     const key = colors.join() + '|' + YS();
     if (bgCache[key]) return bgCache[key];
@@ -412,6 +489,25 @@
     else if (k === 'dash' || k === 'blink' || k === 'hook') { const dir = e.team === 0 ? 1 : -1; for (let i = 0; i < 10; i++) F.parts.push({ x: bx - dir * i * 2.5, y: by - 6 + (Math.random() - 0.5) * 8, vx: -dir * 0.3, vy: 0, g: 0, life: 260, max: 260, col: i % 3 ? col : '#ffffff', s: 2 }); }
     else { F.rings.push({ x: bx, y: by - 8, r0: 1, r1: 9, col: '#fff4d8', born: now, dur: 200 }); burst(F, bx, by - 8, '#fff4d8', 6, 0.9, 250); }
   }
+  // 영웅 전용 스킬 그림: 3번째 컷(적중)이 실제 적중 순간·자리에 오도록 붙인다. 화면에만 그림(판정·시간 그대로)
+  //  범위 스킬(넓은 전장) = 조준 자리에, 떨어지는 틱(0.8초 뒤)에서 2컷 앞당겨 시작 / 즉시 스킬 = 같은 틱에 같이 생긴 효과(빔 끝·베기·치유·보호막·고리) 자리에서 3번째 컷부터
+  const FX_TTL0 = { beam: 8, slash: 8, heal: 12, shieldfx: 12, ring: 10 };
+  function skillArt(F, sim, e, hc, now) {
+    const n = 'skill_' + hc.def.id, o = fxs(n); if (!o) return false;
+    const lead = 2 * o.ms; let x = e.x, y = e.y, born = now - lead;
+    const q = (sim.pend || []).filter(p => p.src === hc && p.at > sim.tick).pop();
+    if (q) { x = q.x; y = q.y; born = Math.max(now - lead, now + (q.at - sim.tick) * 1000 / (G.TPS * (F.speed || 1)) - lead); }
+    else {
+      const fx = sim.fx || [], i = fx.findIndex(f => f.kind === 'skill' && f.x === e.x && f.y === e.y && f.team === e.team), me = i >= 0 ? fx[i] : null;
+      for (let j = i - 1; me && j >= 0; j--) {
+        const p = fx[j], t0 = FX_TTL0[p.kind]; if (t0 == null || t0 - p.ttl !== 12 - me.ttl) break; // 같은 틱에 생긴 것만
+        if (p.kind === 'beam') { if (p.x1 === e.x && p.y1 === e.y) { x = p.x2; y = p.y2; } break; }
+        if (Math.hypot(p.x - e.x, p.y - e.y) < 400) { x = p.x; y = p.y; break; }
+      }
+    }
+    (F.anims || (F.anims = [])).push({ n, x: x / PX, y: Yb(y) + GROUND, born, k: 0.5, flip: x < e.x || (x === e.x && e.team === 1) });
+    return true;
+  }
   function consume(F, sim, colors, now) {
     const evs = sim.events.splice(0), snd = F.sfx && G.SFX ? G.SFX.play : () => {};
     for (const e of evs) {
@@ -439,19 +535,22 @@
         if (SET().shake) F.shake = Math.max(F.shake, big ? 12 : 7);
         if (SET().flash) F.flash = big ? 1 : 0.35;
         if (big) F.slowUntil = now + 1600;
-        F.focus = { x: bx, until: now + (big ? 2400 : 1200) }; snd(big ? 'core' : 'tower');
+        F.focus = { x: bx, y: by - 16, until: now + (big ? 2400 : 1200) }; snd(big ? 'core' : 'tower');
         F.banners.push({ txt: sim.fm && sim.fm.duo ? (big ? '넥서스 파괴' : '포탑 파괴') : big ? '코어 파괴' : e.kind === 'inner' ? '2차 포탑 파괴' : '1차 포탑 파괴', sub: sim.teams[e.team].spec.name, col: colors[e.team], born: now, dur: big ? 2600 : 1500 });
       } else if (e.k === 'siege') { // 후반 압박(BO3 형식): 4분 '결전의 시간', 이후 단계마다 짧게
-        F.banners.push({ txt: e.first ? '결전의 시간' : '압박 강화', sub: `구조물이 받는 피해 +${Math.round((e.mul - 1) * 100)}%`, col: '#d9a441', born: now, dur: e.first ? 2200 : 1400 });
+        F.banners.push({ txt: e.first ? '결전의 시간' : '압박 강화', sub: `${sim.fm && sim.fm.arena ? '넥서스가' : '구조물이'} 받는 피해 +${Math.round((e.mul - 1) * 100)}%`, col: '#d9a441', born: now, dur: e.first ? 2200 : 1400 });
+      } else if (e.k === 'dodge') { // 넓은 전장: 스킬을 피함(피지컬)
+        (F.dodges || (F.dodges = [])).push({ id: e.id, x: bx, y: by, col: colors[e.team], born: now });
       } else if (e.k === 'pad') {
         if (!fxAnim(F, 'heal_burst', bx, by, now, 1)) burst(F, bx, by - 4, '#8fe0a0', 14, 1.2, 600);
       } else if (e.k === 'skill') {
         snd('skill'); skillFx(F, e, bx, by, colors[e.team], now);
-        const hc = heroNear(sim, e.team, e.x, e.y, 6); if (hc) { const el = elOf(hc.def.id); (F.lastEl || (F.lastEl = []))[e.team] = el; fxAnim(F, 'cast_' + el, bx, by + GROUND, now, 0.5, true); }
+        const hc = heroNear(sim, e.team, e.x, e.y, 6); if (hc) { const el = elOf(hc.def.id); (F.lastEl || (F.lastEl = []))[e.team] = el; if (!skillArt(F, sim, e, hc, now)) fxAnim(F, 'cast_' + el, bx, by + GROUND, now, 0.5, true); }
       } else if (e.k === 'ult') { // 궁극기(12-14 v2): 영웅 전용 연출(G.ULTFX, 시뮬 시간 기준이라 배속에 맞춰 짧아짐) + 진영 쪽 옆 띠(기술명·영웅). 가운데 배너는 포탑·코어 전용
         const sp = F.speed || 1, spec = G.ULTFX && G.ULTFX[e.hero], def = G.HERO_BY_ID[e.hero];
         burst(F, bx, by - 8, colors[e.team], spec ? 10 : 22, 1.6, 600); if (!spec) burst(F, bx, by - 8, '#fff6d8', 10, 1.1, 400);
         if (sp <= 2) F.slowUntil = Math.max(F.slowUntil || 0, now + 400);
+        if (!G.FX_OLD) F.ultDim = { at: now, dur: sp >= 4 ? 260 : 520, x: bx, y: by }; // 궁극기: 전장을 잠깐 어둡게 하고 시전자 둘레만 밝게
         if (spec && e.tick != null) (F.ults || (F.ults = [])).push({ e, spec });
         (F.lastEl || (F.lastEl = []))[e.team] = elOf(e.hero); if (!spec) fxAnim(F, 'ult_' + e.hero, bx, by + GROUND, now, 0.5); // 27-2 궁극기 그림(코드 연출 6명 제외 24명)
         // 궁극기 흔들림(GPT 7차): 영웅별 세기·길이, 경기장만, 중첩 금지, 4배속 이상·설정 끔이면 생략. amp = 720p 기준 화면 px
@@ -466,6 +565,7 @@
   // ---------- 메인 그리기 ----------
   // opts: { fx: G.newMatchFx(), alpha: 0~1 틱 사이 보간, now, intro: {a,b,until}, outro: {winner, text} }
   G.drawSim = function (ctx, sim, colors, opts = {}) {
+    FIELD = !!sim.field;
     const { W, H } = G.MAP;
     const now = opts.now || performance.now();
     const F = opts.fx || (sim._fx = sim._fx || G.newMatchFx());
@@ -483,9 +583,11 @@
     consume(F, sim, colors, now);
 
     // 경기장 그림 층(G.ARENA_ART)이 있으면 배경·장식은 그쪽이 화면 격자에 직접 그리고, 버퍼는 투명하게 비운다
-    const ART = G.ARENA_ART;
-    if (ART) x.clearRect(0, 0, BW, BH); else x.drawImage(bakeBg(colors), 0, 0);
-    if (!ART) {
+    const ART = FIELD ? null : G.ARENA_ART;
+    const AR = FIELD && sim.field.arena && G.A31_META && !G.A31_OFF && !!aImg('img/arena31/ground.png'); // 31차 넥서스 전장 그림
+    BW_ = BW; BH_ = BH;
+    if (ART || AR) x.clearRect(0, 0, BW, BH); else x.drawImage(FIELD ? bakeField(sim) : bakeBg(colors), 0, 0);
+    if (!ART && !FIELD) {
       // 안개 띠 (움직임)
       for (let i = 0; i < 3; i++) {
         const yy = i === 0 ? 8 : i === 1 ? BH - 10 : BH - 5, off = ((now / (60 + i * 30)) % BW);
@@ -521,6 +623,7 @@
     // 회복 발판(BO3 형식): 밝은 돌 테두리 판. 켜짐 = 초록 문양 맥동 + 위로 오르는 작은 빛 / 꺼짐 = 회색 문양 + 테두리 둘레에 다시 켜질 때까지 진행(금색 점)
     if (sim.pads) for (const pd of sim.pads) {
       const cx = Math.round(pd.x / PX), cy = Math.round(Yb(pd.y)), on = sim.tick >= pd.readyAt, P = sim.fm.pads, RX = 16, RY = 6;
+      if (AR) continue; // 31차 전장: 화면 격자에서 그림(아래 a31pads)
       const PON = fxs('heal_pad_on'), POFF = fxs('heal_pad_off');
       if (PON && POFF) { // 27-2 발판 그림: 버퍼 1px = 원본 1px(경기장·미니언과 같은 밀도). 꺼짐이면 다시 켜질 때까지 진행 점은 그대로
         const o = on ? PON : POFF, fi = on ? Math.floor(now / PON.ms) % 4 : 0; x.drawImage(o.im, fi * 40, 0, 40, 20, cx - 20, cy - 10, 40, 20);
@@ -537,6 +640,7 @@
     }
     // 구조물 (y 순)
     for (const s of F.structs) {
+      if (AR) break; // 넥서스 전장: 아래 화면 격자 층에서 y 순으로
       const bx = s.x / PX, by = Yb(s.y) + 8;
       // 새 그림 훅(12-13 경기장 재설계): G.STRUCT_ART.draw(x, 상태)가 true면 기본 도형을 그리지 않는다
       // 상태: kind(core/inner/outer)·team·hp(0~1)·stage(0 멀쩡/1 금/2 크게 금/3 파괴)·vul·aim(대상 있음)·fired(이번 틱 공격)·hit(이번 틱 피격)·now
@@ -550,6 +654,14 @@
     }
     // 범위 고리(아래층)
     for (const f of sim.fx) {
+      if (f.kind === 'tele') { // 범위 스킬 조준 표시(넓은 전장): 떨어질 자리 테두리 + 안쪽이 차오름. 이 사이에 피지컬 좋은 선수는 빠져나간다
+        const T = Math.max(f.ttl, G.__TELE || 8), k = 1 - f.ttl / T, rr = f.r / PX, cx = f.x / PX, cy = Yb(f.y), n = Math.max(24, Math.round(rr * 5));
+        x.fillStyle = hexA(colors[f.team], 0.18 + 0.22 * k);
+        for (let yy = -Math.floor(rr * 0.75); yy <= rr * 0.75; yy++) { const w = Math.floor(Math.sqrt(Math.max(0, 1 - (yy / (rr * 0.75)) ** 2)) * rr * k); if (w > 0) x.fillRect(Math.round(cx - w), Math.round(cy + yy), w * 2, 1); }
+        x.fillStyle = hexA(colors[f.team], 0.9);
+        for (let i = 0; i < n; i += 2) { const an = i / n * Math.PI * 2; x.fillRect(Math.round(cx + Math.cos(an) * rr), Math.round(cy + Math.sin(an) * rr * 0.75), 1, 1); }
+        continue;
+      }
       if (f.kind !== 'ring') continue;
       const a = Math.min(1, f.ttl / 8), rr = f.r * (1.1 - f.ttl / 30) / PX, cx = f.x / PX, cy = Yb(f.y);
       x.fillStyle = f.ally ? `rgba(140,255,200,${a * 0.8})` : hexA(colors[f.team], a);
@@ -563,11 +675,15 @@
     list.sort((a, b) => a.by - b.by);
     const scr = [], bars = [], over = [];
     for (const { u, bx, by } of list) {
+      x.globalAlpha = 1;
       if (u.type === 'minion') { const fp = F.pos.get(u.id); if (G.MINION_OLD) minionOld(x, u, bx, by, colors[u.team], now); else minion(x, u, bx, by, colors[u.team], now, sim.tick, !!fp && Math.hypot(fp.x - fp.px, fp.y - fp.py) > 0.3); continue; }
       const h = u, c = colors[h.team], X = Math.round(bx), Y = Math.round(by);
+      const hidA = FIELD && h.bush >= 0 && sim.vis && !sim.vis[1 - h.team].has(h.id) ? (AR ? 0.5 : 0.42) : 1; // 수풀에 숨어 상대가 못 보는 영웅: 감독(관전자)에게는 반투명
+      x.globalAlpha = hidA;
       const moving = F.pos.get(h.id) && Math.abs(F.pos.get(h.id).x - F.pos.get(h.id).px) > 0.5;
-      const bob = moving ? (Math.floor(now / 130 + h.id) % 2) : 0;
-      x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(X - 8, Y + 8, 16, 2); x.fillRect(X - 6, Y + 10, 12, 1);
+      const bob = 0; // 12-14 2차 피드백: 걷을 때 통통 튀지 않게(발은 땅에)
+      if (AR) { const shI = aImg('img/arena31/shadow.png'); if (shI) scr.push({ im: shI, s: A31.shS || (A31.shS = { fw: 26, fh: 9, frames: 1, ax: 13, ay: 4, scale: 0.5 }), fi: 0, fx: bx, fy: by + GROUND - 0.5, z: by + GROUND - 0.6, a: hidA }); }
+      else { x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(X - 8, Y + 8, 16, 2); x.fillRect(X - 6, Y + 10, 12, 1); }
       const sprite = G.motionImg(h.def.id) || G.unitImg(h.def.id);
       if (sprite) {
         const s = G.unitSpec(h.def.id, sprite), k = s.scale;
@@ -586,20 +702,22 @@
           if (e < 1) fi = s.atk[2]; else if (e < 2) fi = s.atk[3]; else if (h.atkT != null && h.atkT <= 1 && sim.tick - h.atkAt <= (h.as || 10) + 3) fi = s.atk[1];
         }
         const lunge = s.atk ? 0 : h.atkAt != null && sim.tick - h.atkAt <= 1 ? Math.sign((h.atkTx ?? X * PX) - h.x) * (h.range > 80 ? -1 : 3) : 0;
-        const bobS = !s.walkOK && moving ? (Math.floor(now / 120 + h.id) % 2) : 0;
+        const bobS = 0;
         const flip = h.team === 1, fy = Y + GROUND - bobS, hit = now - hf.at < 60;
+        const recoil = !G.FX_OLD && now - hf.at < 90 ? (h.team === 0 ? -1 : 1) : 0; // 맞으면 뒤로 1px 밀림(90ms, 타격감·화면만)
         if (opts.sel === h.id) { x.fillStyle = '#f4efe2'; x.fillRect(X - 9, Y + 7, 18, 1); x.fillRect(X - 11, Y + 8, 2, 3); x.fillRect(X + 9, Y + 8, 2, 3); x.fillRect(X - 9, Y + 11, 18, 1); }
         // 팀색 발판 고리
         x.fillStyle = hexA(c, 0.8); x.fillRect(X - 7, Y + 8, 14, 1); x.fillRect(X - 9, Y + 9, 2, 1); x.fillRect(X + 7, Y + 9, 2, 1); x.fillRect(X - 7, Y + 10, 14, 1);
-        if (s.layer === 'screen') scr.push({ im: sprite, s, fi, fx: bx + lunge, fy: by + GROUND - bobS, flip, hit });
-        else { blit(x, sprite, s, fi, X + lunge, fy, k, flip); if (hit) { x.globalAlpha = 0.7; blit(x, whiteOf(sprite), s, fi, X + lunge, fy, k, flip); x.globalAlpha = 1; } }
+        if (s.layer === 'screen') scr.push({ im: sprite, s, fi, fx: bx + lunge + recoil, fy: by + GROUND - bobS, flip, hit, a: hidA });
+        else { blit(x, sprite, s, fi, X + lunge, fy, k, flip); if (hit) { x.globalAlpha = 0.7 * hidA; blit(x, whiteOf(sprite), s, fi, X + lunge, fy, k, flip); } }
+        x.globalAlpha = 1;
         const topS = fy - (s.ay - s.head) * k;
         over.push({ h, X, Y, top: topS });
         const hh = (s.ay - s.head) * k, fl = s.face; // 얼굴 영역(원본 좌표 [x0,y0,x1,y1] 또는 머리 높이로 추정) → 다른 영웅 체력바가 피한다
         const face = fl ? { l: X + lunge + (flip ? s.ax - fl[2] : fl[0] - s.ax) * k, r: X + lunge + (flip ? s.ax - fl[0] : fl[2] - s.ax) * k, t: fy + (fl[1] - s.ay) * k, b: fy + (fl[3] - s.ay) * k }
           : { l: X - hh * 0.3, r: X + hh * 0.3, t: topS, b: topS + hh * 0.45 };
         const BW_ = G.BAR_W || 17;
-        bars.push({ h, X: X - Math.floor(BW_ / 2), Y: topS - 6, w: BW_, pct: h.hp / h.maxHp, c, sh: h.shield / h.maxHp, item: h.itemLv, by, face });
+        bars.push({ h, X: X - Math.floor(BW_ / 2), Y: topS - 6, w: BW_, pct: h.hp / h.maxHp, c, sh: h.shield / h.maxHp, item: h.itemLv, by, face, hid: hidA });
         continue;
       }
       // 그림이 없을 때: 초상 칩 16x16
@@ -620,8 +738,29 @@
       over.push({ h, X, Y: top + 7 - 8, top, chip: true });
       bars.push({ h, X: X - 10, Y: top - 6, w: 20, pct: h.hp / h.maxHp, c, sh: h.shield / h.maxHp, item: h.itemLv, by, face: { l: X - 8, r: X + 8, t: top, b: top + 10 } });
     }
+    if (AR) { // 31차 넥서스 전장: 장애물 조각(원마다 하나)·수풀·넥서스를 영웅과 함께 발 위치(y) 순으로. 뒤에 영웅이 가려지면 반투명
+      const M = G.A31_META, hv = sim.heroes.filter(h => !h.dead);
+      for (const p of M.pieces.concat(M.bushes)) { const im = aImg('img/arena31/' + p.f); if (!im) continue;
+        const s = p._s || (p._s = { fw: p.w, fh: p.h, frames: 1, ax: 0, ay: 0, scale: 0.5 });
+        let a = 1;
+        if (p.k === 'bush') { if (hv.some(h => h.bush === p.i)) a = 0.62; }
+        else if (hv.some(h => h.y < p.base && h.y > p.y + 10 && h.x > p.x - 16 && h.x < p.x + p.w + 16)) a = 0.5;
+        scr.push({ im, s, fi: 0, fx: p.x / PX, fy: Yb(p.y), z: Yb(p.base), a }); }
+      for (const n of F.structs) { if (n.kind !== 'core') continue;
+        const hp = n.alive ? n.hp / n.maxHp : 0, stg = !n.alive ? 3 : hp < 0.34 ? 2 : hp < 0.67 ? 1 : 0;
+        const im = aImg(`img/arena_v4/core_${n.team ? 'red' : 'blue'}${stg ? '_s' + stg : ''}.png`) || aImg(`img/arena_v4/core_${n.team ? 'red' : 'blue'}.png`); if (!im) continue;
+        const NHF = F.nexHit || (F.nexHit = {}), hf = NHF[n.id] || (NHF[n.id] = { t: n.hitT, at: -1e9 }); if (n.hitT != null && n.hitT !== hf.t) { hf.t = n.hitT; if (now - hf.at > 160) hf.at = now; }
+        const ND = F.nexDie || (F.nexDie = {}), nd = ND[n.id] || (ND[n.id] = { alive: n.alive, at: -1e9 }); if (nd.alive && !n.alive) nd.at = now; nd.alive = n.alive;
+        const bi = aImg(`img/arena31/nexus_break_${n.team ? 'red' : 'blue'}.png`), bf = 3 + Math.floor((now - nd.at) / 65); // GPT 파괴 시트: 파열(3번 컷)부터 7번까지 한 번, 그 뒤 기존 폐허
+        if (!n.alive && bi && bf <= 7) scr.push({ im: bi, s: A31.nbS || (A31.nbS = { fw: 80, fh: 80, frames: 8, ax: 40, ay: 66, scale: 0.75 }), fi: bf, fx: n.x / PX, fy: Yb(n.y + 18), z: Yb(n.y + 24) });
+        else scr.push({ im, s: A31.nexS || (A31.nexS = { fw: 80, fh: 80, frames: 1, ax: 40, ay: 66, scale: 0.75 }), fi: 0, fx: n.x / PX, fy: Yb(n.y + 18), z: Yb(n.y + 24), hit: n.alive && now - hf.at < 70 });
+        const hi = aImg('img/arena31/nexus_hit.png'), hk = Math.floor((now - hf.at) / 55); // GPT 피격 48×48×4(55ms 한 번)
+        if (hi && n.alive && hk < 4) { const j = (hf.at % 7) - 3; scr.push({ im: hi, s: A31.nhS || (A31.nhS = { fw: 48, fh: 48, frames: 4, ax: 24, ay: 24, scale: 0.5 }), fi: hk, fx: n.x / PX + j, fy: Yb(n.y - 30) + (hf.at % 5) - 2, z: Yb(n.y + 25) }); }
+        if (n.alive) { const lit = 0.5 + 0.5 * Math.sin(now / 420 + n.team * 2); (F.nexGlow || (F.nexGlow = {}))[n.id] = { x: n.x / PX, y: Yb(n.y) - 22, a: (0.10 + 0.08 * lit) * (0.6 + 0.4 * hp), col: colors[n.team] }; } else if (F.nexGlow) delete F.nexGlow[n.id]; }
+      scr.sort((a, b) => (a.z ?? a.fy) - (b.z ?? b.fy));
+    }
     // ---- 위층 버퍼: 상태 표시·체력바·효과 (화면 격자 유닛보다 위에 합성) ----
-    x = F.tx; x.clearRect(0, 0, BW, BH);
+    F.bx.globalAlpha = 1; x = F.tx; x.clearRect(0, 0, BW, BH);
     for (const o of over) {
       const { h, X } = o, cy = o.chip ? o.top + 7 : o.Y - 8, sr = o.chip ? 11 : 12, sry = o.chip ? 11 : 14;
       if (h.shield > 0) { x.fillStyle = 'rgba(210,235,255,0.55)'; for (let i = 0; i < 28; i += 2) { const an = i / 28 * Math.PI * 2 + now / 300; x.fillRect(Math.round(X + Math.cos(an) * sr), Math.round(cy + Math.sin(an) * sry), 1, 1); } }
@@ -656,10 +795,12 @@
     for (const b of bars) {
       const want = b.h.id !== opts.sel && b.rect && bars.some(o => o !== b && ov(b.rect, o.face)) ? (G.BAR_FACE_A ?? 0.6) : 1;
       let a = BA.get(b.h.id) ?? want; a += (want - a) * Math.min(1, dtB / 120); BA.set(b.h.id, a);
-      x.globalAlpha = a; hpBar(x, b.X, b.y, b.w, b.pct, b.c, b.sh, 2); if (b.item) { x.fillStyle = '#ffd34d'; for (let i = 0; i < b.item; i++) x.fillRect(b.X + i * 3, b.y - 2, 2, 1); }
+      x.globalAlpha = a * (b.hid || 1); hpBar(x, b.X, b.y, b.w, b.pct, b.c, b.sh, 2); if (b.item) { x.fillStyle = '#ffd34d'; for (let i = 0; i < b.item; i++) x.fillRect(b.X + i * 3, b.y - 2, 2, 1); }
       if (b.ic && b.ic.length) { x.globalAlpha = 1; b.ic.forEach((k, i) => x.drawImage(statusIcon(k), Math.round(b.X + b.w + 2 + i * 8), Math.round(b.y - 3))); }
     }
     x.globalAlpha = 1;
+    if (AR) for (const n of F.structs) { if (n.kind !== 'core' || !n.alive) continue; const X = Math.round(n.x / PX) - 20, Y = Math.round(Yb(n.y)) - 50; // 넥서스 체력바(넓게)
+      x.fillStyle = '#0b0a0c'; x.fillRect(X - 1, Y - 1, 42, 5); hpBar(x, X, Y, 40, n.hp / n.maxHp, colors[n.team], 0, 3); }
     // 27-2 효과 그림: 새로 생긴 효과를 한 번만 보고 그림을 붙인다(시전자·공격자는 위치·공격 시각으로 찾음, 시뮬은 건드리지 않음)
     const FXI = F.fxInfo || (F.fxInfo = new WeakMap()), live = new Set(), now27 = [], OFF = F.off, offX = id => (OFF && id != null && OFF.get(id)) ? OFF.get(id).x : 0;
     if (!G.FX_OLD) for (const f of sim.fx) {
@@ -702,9 +843,11 @@
         for (let i = -s; i <= s; i++) x.fillRect(cx + i, cy - Math.round(Math.sqrt(Math.max(0, s * s - i * i)) * 0.6) + k, 1, 1);
         if (f.big) { x.fillStyle = hexA(colors[f.team], a); for (let i = -s; i <= s; i++) x.fillRect(cx + i, cy - Math.round(Math.sqrt(Math.max(0, s * s - i * i)) * 0.6) + k + 1, 1, 1); }
       } else if (f.kind === 'beam') {
+        if (f.miss) x.globalAlpha = 0.45; // 빗나간 직선 스킬은 흐리게(대상은 '회피')
         const sx = f.x1 / PX, sy = Yb(f.y1) - 6, ex = f.x2 / PX, ey = Yb(f.y2) - 6, n = Math.max(2, Math.round(Math.hypot(ex - sx, ey - sy) / 4));
         const rr = prng(f.x1 + f.ttl * 7);
         for (let i = 0; i <= n; i++) { const t = i / n, jx = (rr() - 0.5) * 2, jy = (rr() - 0.5) * 3; x.fillStyle = hexA(colors[f.team], a); x.fillRect(Math.round(sx + (ex - sx) * t + jx) - 1, Math.round(sy + (ey - sy) * t + jy) - 1, 2, 2); x.fillStyle = `rgba(255,255,255,${a})`; x.fillRect(Math.round(sx + (ex - sx) * t + jx), Math.round(sy + (ey - sy) * t + jy), 1, 1); }
+        x.globalAlpha = 1;
       } else if (f.kind === 'heal') {
         const cx = Math.round(f.x / PX), cy = Math.round(Yb(f.y)) - 12 - (12 - f.ttl);
         x.fillStyle = `rgba(120,255,150,${a})`; x.fillRect(cx - 1, cy - 2, 2, 5); x.fillRect(cx - 3, cy, 6, 1);
@@ -726,7 +869,7 @@
       }
       x.globalAlpha = 1;
     }
-    if (opts.outro && opts.outro.good && !F.confetti) {
+    if (opts.outro && opts.outro.good && !F.confetti && now >= opts.outro.born) {
       F.confetti = true; const cols = ['#f2c14e', '#ff7a2a', '#ffffff', colors[opts.outro.winner], '#8fd16a'];
       for (let i = 0; i < 160; i++) F.parts.push({ x: Math.random() * BW, y: -Math.random() * 40, vx: (Math.random() - 0.5) * 0.6, vy: 0.3 + Math.random() * 0.6, g: 0.004, life: 2600 + Math.random() * 1200, max: 3600, col: cols[i % cols.length], s: Math.random() < 0.5 ? 2 : 1 });
     }
@@ -760,9 +903,17 @@
     for (const n of F.nums) { const t = (now - n.born) / 700; x.globalAlpha = 1 - t * t; pixNum(x, String(n.v), n.x / PX + (n.dx || 0), Yb(n.y) - 30 - t * 8, n.col, n.big ? 2 : 1); /* 피해 숫자는 체력바 위에서 시작(GPT 9차: 얼굴·체력바 가림 금지), 연속 숫자는 좌우로 나눔 */ }
     x.globalAlpha = 1;
     // ---- 카메라: 영웅 무리를 따라감 (Z배 확대) ----
-    const Z = opts.zoom || PX, VW = Math.min(BW, Math.round(ctx.canvas.width / Z));
-    let camL = 0;
-    if (VW < BW) {
+    const Z = opts.zoom || PX; let VW = FIELD ? BW : Math.min(BW, Math.round(ctx.canvas.width / Z));
+    let camL = 0, camT = 0, VH = BH;
+    if (AR) { // 31차 카메라: A = 전장 전체 고정, B = 자동 관전(화면보다 전장이 크면 싸움을 따라 부드럽게 이동)
+      VW = Math.min(BW, ctx.canvas.width / Z); VH = Math.min(BH, ctx.canvas.height / Z);
+      const mode = opts.cam || G.ARENA_CAM || 'B', tg = mode === 'A' ? { x: BW / 2, y: BH / 2 } : F.focus && now < F.focus.until && F.focus.y != null ? { x: F.focus.x, y: F.focus.y } : arenaCamTarget(F, sim, VW, VH);
+      if (F.camX == null || mode === 'A') { F.camX = tg.x; F.camY = tg.y; }
+      const kk = Math.min(1, dtp * 0.0022); F.camX += (tg.x - F.camX) * kk; F.camY += (tg.y - F.camY) * kk;
+      F.camX = Math.max(VW / 2, Math.min(BW - VW / 2, F.camX)); F.camY = Math.max(VH / 2, Math.min(BH - VH / 2, F.camY));
+      camL = Math.round((F.camX - VW / 2) * Z) / Z; camT = Math.round((F.camY - VH / 2) * Z) / Z;
+    }
+    if (VW < BW && !FIELD && !AR) {
       const hs = list.filter(o => o.u.type === 'hero');
       let tgt = F.camT ?? BW / 2;
       if (hs.length) { const xs = hs.map(o => o.bx).sort((a, b) => a - b); tgt = (xs[0] + xs[xs.length - 1]) / 2 * 0.5 + hs.reduce((a, o) => a + o.bx, 0) / hs.length * 0.5; }
@@ -782,7 +933,21 @@
     F.shake *= Math.pow(0.86, dtp / 16);
     let sx = F.shake > 0.5 ? Math.round((Math.random() - 0.5) * F.shake) * PX : 0, sy = F.shake > 0.5 ? Math.round((Math.random() - 0.5) * F.shake) * PX : 0;
     if (F.ushake && now < F.ushake.until && !sx && !sy) { const A = Math.max(1, Math.round(F.ushake.amp * Z / 3)); sx = (Math.random() < 0.5 ? -A : A); sy = Math.round((Math.random() - 0.5) * 2) * A; }
-    const T0 = Z > PX ? (opts.top ?? 0) : 0;
+    const T0 = AR ? camT : Z > PX && !FIELD ? (opts.top ?? 0) : 0;
+    if (FIELD && !AR) sx += Math.round((ctx.canvas.width - BW * Z) / 2); // 넓은 전장: 전장 전체를 가운데에(카메라 이동 없음)
+    if (AR) { if (VW >= BW) sx += Math.round((ctx.canvas.width - BW * Z) / 2); if (VH >= BH) sy += Math.round((ctx.canvas.height - BH * Z) / 2);
+      const g = a31ground(Z / PX); if (g) ctx.drawImage(g, Math.round(sx - camL * Z), Math.round(sy - T0 * Z));
+      if (G.A31_META.banners) { const k = Z / PX, fi = Math.floor(now / 135) % 4; // GPT 깃발 12×24×4(135ms), 위 성벽 고정점 (6,1)
+        for (const b of G.A31_META.banners) { const im = aImg('img/arena31/banner_' + (b.t ? 'red' : 'blue') + '.png'); if (!im) continue;
+          ctx.drawImage(im, fi * 12, 0, 12, 24, Math.round(SX((b.x - 6) / PX) + sx), Math.round((Yb(b.y - 1) - T0) * Z + sy), Math.round(12 * k), Math.round(24 * k)); } }
+      if (sim.pads) for (const pd of sim.pads) { // 회복 발판: 문양(영웅과 같은 밀도) + 켜짐 빛 / 꺼짐이면 둘레 진행 점
+        const on = sim.tick >= pd.readyAt, im = aImg('img/arena31/' + (on ? 'pad_on.png' : 'pad_off.png')), k = Z / PX, cx = SX(pd.x / PX) + sx, cy = (Yb(pd.y) - T0) * Z + sy;
+        if (im) { const pw = Math.round(40 * k), nf = Math.max(1, Math.round(im.naturalWidth / 40)), fi = on ? Math.floor(now / 140) % nf : 0; ctx.imageSmoothingEnabled = false; ctx.drawImage(im, fi * 40, 0, 40, 40, Math.round(cx - pw / 2), Math.round(cy - pw / 2), pw, pw); } // GPT 발판: 켜짐 40×40×4(140ms), 꺼짐 1칸
+        if (on) { const pulse = 0.5 + 0.5 * Math.sin(now / 300), R = 26 * k; ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, R); gr.addColorStop(0, `rgba(110,230,140,${0.18 + 0.12 * pulse})`); gr.addColorStop(1, 'rgba(110,230,140,0)'); ctx.fillStyle = gr; ctx.fillRect(cx - R, cy - R, R * 2, R * 2); ctx.restore();
+          for (let i = 0; i < 3; i++) { const ph = (now / 1100 + i / 3) % 1, px = Math.round(cx + [-8, 2, 9][i] * k), py = Math.round(cy - (4 + ph * 22) * k), d = Math.max(1, Math.round(k)); ctx.fillStyle = `rgba(190,255,200,${0.85 * (1 - ph)})`; ctx.fillRect(px, py, d, d * 2); } }
+        else { const P = sim.fm.pads, kk = Math.floor((1 - Math.max(0, pd.readyAt - sim.tick) / P.cd) * 24), d = Math.max(1, Math.round(k * 1.5));
+          for (let i = 0; i < 24; i++) { const an = -Math.PI / 2 + i / 24 * Math.PI * 2; ctx.fillStyle = i < kk ? '#e8c060' : '#3a342e'; ctx.fillRect(Math.round(cx + Math.cos(an) * 22 * k - d / 2), Math.round(cy + Math.sin(an) * 22 * k - d / 2), d, d); } } } }
     if (ART) ART.draw(ctx, { camL, Z, T0, sx, sy, now, colors, BW, BH, PX, PAD, Yb });
     const S0 = Math.max(0, T0), D0 = (S0 - T0) * Z; // T0가 음수면(큰 화면) 버퍼 위쪽 바깥은 경기장 그림(ART)이 채운다
     ctx.drawImage(F.buf, camL, S0, VW, BH - S0, sx, sy + D0, VW * Z, (BH - S0) * Z);
@@ -793,13 +958,23 @@
     for (const o0 of scr) { // 화면 격자 유닛: 원본 1px = 화면 Z*scale px. 정수가 아니면 최근접 이웃으로 미리 키운 시트를 1배로 찍는다
       const o = prescaled(o0, Z * o0.s.scale), k = o.k, fx = Math.round(SX(o.fx)) + sx, fy = Math.round((o.fy - T0) * Z) + sy;
       if (o.ghost != null) { ctx.save(); ctx.globalAlpha = o.ghost; ctx.translate(fx, fy); ctx.rotate(o.rot); blit(ctx, o.im, o.s, 0, 0, 0, k, o.flip); ctx.restore(); continue; }
+      if (o.a != null && o.a < 1) ctx.globalAlpha = o.a;
       blit(ctx, o.im, o.s, o.fi, fx, fy, k, o.flip);
-      if (o.hit) { ctx.globalAlpha = 0.7; blit(ctx, whiteOf(o.im), o.s, o.fi, fx, fy, k, o.flip); ctx.globalAlpha = 1; }
+      if (o.hit) { ctx.globalAlpha = 0.7 * (o.a ?? 1); blit(ctx, whiteOf(o.im), o.s, o.fi, fx, fy, k, o.flip); }
+      ctx.globalAlpha = 1;
+    }
+    if (AR && F.nexGlow) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; // 넥서스 결정 빛(천천히 숨 쉼, 체력이 줄면 약해짐)
+      for (const id in F.nexGlow) { const g = F.nexGlow[id], cx = Math.round(SX(g.x) + sx), cy = Math.round((g.y - T0) * Z + sy), R = 30 * Z;
+        const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, R); gr.addColorStop(0, hexA(g.col, g.a)); gr.addColorStop(1, hexA(g.col, 0)); ctx.fillStyle = gr; ctx.fillRect(cx - R, cy - R, R * 2, R * 2); }
+      ctx.restore(); }
+    if (F.ultDim && now - F.ultDim.at < F.ultDim.dur) { // 궁극기 순간: 어둡게(시전자 둘레 원은 밝게 남김) → 서서히 원래대로
+      const t = (now - F.ultDim.at) / F.ultDim.dur, a = 0.42 * (t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8), cx = SX(F.ultDim.x) + sx, cy = (F.ultDim.y - 10 - T0) * Z + sy, R = 46 * Z;
+      ctx.save(); ctx.fillStyle = `rgba(6,4,12,${a})`; ctx.beginPath(); ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.arc(cx, cy, R, 0, Math.PI * 2, true); ctx.fill('evenodd'); ctx.restore();
     }
     drawFxList(ctx, F.anims.filter(a => !a.under), now, SX, T0, Z, sx, sy); drawFxList(ctx, now27, now, SX, T0, Z, sx, sy); // 27-2 효과(영웅 위, 체력바 아래)
     if (ART && ART.drawFront) ART.drawFront(ctx, { camL, Z, T0, sx, sy, now, colors, BW, BH, PX, PAD, Yb }); // 앞 난간 등 영웅보다 앞 층
     ctx.drawImage(F.top, camL, S0, VW, BH - S0, sx, sy + D0, VW * Z, (BH - S0) * Z);
-    if (Z > PX) minimap(ctx, sim, colors, list, camL, VW, BW, now);
+    if (Z > PX && !FIELD) minimap(ctx, sim, colors, list, camL, VW, BW, now);
     if (F.flash > 0.01) { ctx.fillStyle = `rgba(255,245,220,${F.flash})`; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); F.flash *= Math.pow(0.85, dtp / 16); }
 
     // ---- 글자 층 (도트 글꼴, 1배) ----
@@ -823,6 +998,10 @@
       if (nx < -30 || nx > ctx.canvas.width + 30) continue;
       txt(b.h.player.name, nx + sx, ny + sy, b.h.team ? '#ffc9c2' : '#cfe0ff', 12);
     }
+    // 회피 글자(넓은 전장): 피한 영웅 머리 위로 떠오름
+    if (F.dodges && F.dodges.length) { F.dodges = F.dodges.filter(d => now - d.born < 800);
+      for (const d of F.dodges) { const u = sim.units.find(v => v.id === d.id), p = u && !u.dead ? P(u) : [d.x, d.y], t = (now - d.born) / 800;
+        ctx.globalAlpha = 1 - t * t; txt('회피', SX(p[0]) + sx, (p[1] - T0) * Z - 46 * Z / 3 - t * 14 + sy, '#bfe8ff', 13, true); ctx.globalAlpha = 1; } }
     // 킬 알림 (오른쪽 위)
     F.kills = F.kills.filter(k => now - k.born < 4000);
     F.kills.forEach((k, i) => {
@@ -895,7 +1074,7 @@
     ctx.globalAlpha = 1; ctx.restore();
   }
   function drawOutro(ctx, O, colors, now, txt) {
-    const cw = ctx.canvas.width, chh = ctx.canvas.height, t = Math.min(1, (now - O.born) / 500);
+    const cw = ctx.canvas.width, chh = ctx.canvas.height, t = Math.min(1, (now - O.born) / 500); if (t <= 0) return; // 넥서스 전장: 파괴 연출을 먼저 보여 주고 늦게 뜸
     ctx.fillStyle = `rgba(8,7,9,${0.55 * t})`; ctx.fillRect(0, 0, cw, chh);
     const bh = 80 * t, y0 = chh / 2 - bh / 2;
     ctx.fillStyle = 'rgba(12,10,9,0.92)'; ctx.fillRect(0, y0, cw, bh);

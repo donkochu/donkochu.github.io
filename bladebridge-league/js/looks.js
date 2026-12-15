@@ -98,16 +98,20 @@
     return EMB[hash('emb:' + nm) % EMB.length][0];
   };
   const ccache = new Map();
-  G.crestDataUrl = function (t, size = 48) {
+  G.crestDataUrl = function (t, size = 48, bare = false) { // bare: 틀 없이 상징만(고르기 칸 등)
     if (!ready || !t) return null;
     const e = G.emblemOf(t); if (!e) return null;
-    size = Math.max(8, Math.round(size));
-    const small = size <= 32, shape = t.shape || 'shield', col = t.color || '#8a8a8a', key = e + col + shape + size; let u = ccache.get(key); if (u) return u;
-    const m = lut({ pri: teamRamp(col), sec: secRamp(col) });
+    const css = Math.max(8, Math.round(size)); // 보이는 크기(CSS) → 실제 화면 점 수로 만든다(운영 화면 확대·고해상도에서 흐려지지 않게)
+    size = Math.max(8, Math.round(css * Math.min(4, (G.uiZoom ? G.uiZoom() : 1) * (window.devicePixelRatio || 1))));
+    const small = bare || size <= 40, shape = t.shape || 'shield', col = t.color || '#8a8a8a', key = e + col + shape + size + (small ? 's' : ''); let u = ccache.get(key); if (u) return u;
+    // 12-14 2차 피드백: 같은 팀색 방패 위 같은 팀색 상징이 묻히고(빨강 위 빨강), 검정·남색 구단은 상징이 어두운 화면에 묻혔다.
+    // 상징 = 팀색(어두운 색이면 밝게 올림) + 금/크림, 틀 = 테두리 팀색 + 안쪽은 팀색을 아주 짙게(상징이 늘 떠 보이게)
+    const tr = teamRamp(col), lum = (c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2])(hex(col)), sym = lum < 90 ? tr.map(c => mix(c, [236, 238, 246], 0.55)) : tr;
+    const m = lut({ pri: sym, sec: secRamp(col) }), mf = lut({ pri: [tr[0], tr[1], mix(tr[1], [14, 16, 26], 0.74)], sec: secRamp(col) });
     const c = document.createElement('canvas');
     if (small) { c.width = c.height = 32; const im = imgs[`c/32/crest_${e}`]; if (!im) return null; paint(c.getContext('2d'), im, m); }
     else { c.width = c.height = 128; const x = c.getContext('2d'), fr = imgs[`c/128/crest_frame_${shape}`], im = imgs[`c/64/crest_${e}`]; if (!im) return null;
-      if (fr) paint(x, fr, m); const o = document.createElement('canvas'); o.width = o.height = 64; paint(o.getContext('2d'), im, m); x.drawImage(o, 32, 31); }
+      if (fr) paint(x, fr, mf); const o = document.createElement('canvas'); o.width = o.height = 64; paint(o.getContext('2d'), im, m); x.drawImage(o, 32, 31); }
     let out = c; // 화면 크기로 미리 줄여 둔다(그림은 모두 pixelated 라 브라우저 축소는 점이 빠짐). 정수 배 확대는 최근접, 축소는 부드럽게
     if (size !== c.width) { out = document.createElement('canvas'); out.width = out.height = size; const ox = out.getContext('2d');
       if (size > c.width && size % c.width === 0) ox.imageSmoothingEnabled = false; else { ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'high'; }

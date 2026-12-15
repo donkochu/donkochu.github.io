@@ -2,7 +2,7 @@
 // 예전 화면 확인용 끄기: ?ui=v1 (예전 경기 UI) · ?arena=v3 (예전 벽돌 다리) · ?units=old (예전 24x32 그림)
 (function (G) {
   const q = typeof location !== 'undefined' ? location.search : '';
-  G.BUILD = { name: 'v0.31 시험판', date: '2026-12-14' };
+  G.BUILD = { name: 'v0.33 출시 후보(넥서스 전장·능력치 2종)', date: '2026-12-15' };
   G.UI_V2 = !/[?&]ui=v1\b/.test(q);
   G.ARENA_V4 = !/[?&]arena=(v3|old)\b/.test(q);
   G.UNITS_DEFAULT = 'v64'; // 12-14 개발자 확정 영웅 전신 64x64(img/units64). 예전 세트 ?units=c2 등, 예전 24x32 ?units=old

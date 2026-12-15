@@ -80,9 +80,9 @@
   G.TACTICS = {
     // 수치는 tools/tactics.js(실제 밴픽)와 같은 능력치·무작위 조합 시험으로 맞춤(12-12): 네 전술 평균 승률 48~54%, 상성 쪽은 약 60~68%
     balanced: { label: '균형',  desc: '무난하게 싸우고 밀어냅니다. 크게 유리한 상대도, 불리한 상대도 없습니다.', retreat: 0.04, aggro: 0, siege: 25, dive: false, kite: false, focus: 0 },
-    dive:     { label: '돌격',  desc: '빠르게 파고들어 적 후열을 먼저 노립니다. 거리를 벌리려는 견제형 팀에 강하고, 포탑을 끼고 받아치는 팀에는 약합니다.', retreat: 0.05, aggro: 30, siege: -10, dive: false, kite: false, focus: 20, back: 30, haste: 0.15 },
+    dive:     { label: '돌격',  desc: '빠르게 파고들어 적 후열을 먼저 노립니다. 거리를 벌리려는 견제형 팀에 강하고, 자기 넥서스를 끼고 받아치는 팀에는 약합니다.', retreat: 0.05, aggro: 30, siege: -10, dive: false, kite: false, focus: 20, back: 30, haste: 0.15 },
     poke:     { label: '포킹',  desc: '원거리 영웅이 거리를 두고 견제하며, 근접 적이 붙으면 뒷걸음질칩니다. 느리게 밀고 들어오는 팀에 강하고, 한꺼번에 파고드는 팀에는 약합니다.', retreat: 0.05, aggro: 40, siege: 0, dive: false, kite: true, focus: 0 },
-    siege:    { label: '운영',  desc: '교전을 피하고 미니언과 함께 포탑을 밀며, 싸움은 우리 포탑 근처에서 받습니다. 파고드는 팀에 강하고, 멀리서 깎는 팀에는 약합니다.', retreat: 0.02, aggro: -40, siege: 35, dive: false, kite: false, focus: 0 },
+    siege:    { label: '운영',  desc: '정면 교전을 피하고 빈틈이 보이면 넥서스를 먼저 치며, 싸움은 우리 넥서스 근처에서 받습니다. 파고드는 팀에 강하고, 멀리서 깎는 팀에는 약합니다.', retreat: 0.02, aggro: -40, siege: 35, dive: false, kite: false, focus: 0 },
   };
   // 전술 상성(조합 이론의 돌진 > 견제 > 받아치기 > 돌진): 유리한 쪽이 교전에서 얻는 이점
   G.TAC_EDGE = { dive: 'poke', poke: 'siege', siege: 'dive' };
@@ -92,7 +92,7 @@
     // 전투
     teamfight:  { cat: '전투', label: '한타 장인', desc: '주변에 적 영웅이 3명 이상이면 피해 +8%', rare: true },
     clutch:     { cat: '전투', label: '클러치',   desc: '체력 35% 미만일 때 피해 +12%', rare: true },
-    siege:      { cat: '전투', label: '공성 전문', desc: '포탑·코어 피해 +25%' },
+    siege:      { cat: '전투', label: '공성 전문', desc: '넥서스 피해 +25%' },
     hunter:     { cat: '전투', label: '마무리',   desc: '체력 30% 미만 적 영웅에게 피해 +12%' },
     caster:     { cat: '전투', label: '스킬 장인', desc: '스킬 재사용 대기시간 -12%' },
     duelist:    { cat: '전투', label: '솔로킬 장인', desc: '주변에 아군 영웅이 없을 때 적 영웅에게 피해 +15%', rare: true },
@@ -103,7 +103,7 @@
     healer:     { cat: '전투', label: '치유 손길', desc: '주는 회복·보호막 +25%' },
     swift:      { cat: '전투', label: '날쌘 발',   desc: '이동 속도 +3%' },
     charger:    { cat: '전투', label: '돌격대장', desc: '피해 +8%, 대신 후퇴를 늦게 해 위험을 감수' },
-    farmer:     { cat: '전투', label: '파밍 장인', desc: '미니언 처치 골드 +50%' },
+    farmer:     { cat: '전투', label: '파밍 장인', desc: '시간당 골드 +50%' },
     // 판단·팀
     survivor:   { cat: '판단', label: '생존왕',   desc: '조금 더 일찍 후퇴해 덜 죽음' },
     shotcaller: { cat: '판단', label: '오더',     desc: '살아 있는 동안 팀 전체 피해 +4%', rare: true },

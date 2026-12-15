@@ -6,7 +6,11 @@
   const ROLE_KEYS = Object.keys(G.ROLES);
   const ADJ = { TANK: ['FIGHTER'], FIGHTER: ['TANK', 'ASSASSIN'], ASSASSIN: ['FIGHTER'], MARKSMAN: ['MAGE'], MAGE: ['MARKSMAN', 'SUPPORT'], SUPPORT: ['MAGE', 'TANK'] };
 
-  G.overall = p => Math.round((p.mech + p.sense + p.team) / 3);
+  G.overall = p => Math.round((p.mech + p.team) / 2); // 12-15 개발자 결정: 판단력을 팀워크에 합침(능력치 = 피지컬·팀워크 + 영웅 숙련)
+  // 예전 선수(판단력 있음) → 팀워크 = 둘의 평균, 경험치도 평균. 판단력·판단력 훈련 계획은 지움(여러 번 불러도 같음)
+  G.mergeSense = p => { if (!p || p.sense == null) return p; p.team = Math.round((p.team + p.sense) / 2); delete p.sense;
+    if (p.xp) { p.xp.team = +(((p.xp.team || 0) + (p.xp.sense || 0)) / 2).toFixed(1); delete p.xp.sense; }
+    if (p.potential != null && G.overall(p) > p.potential) p.potential = G.overall(p); return p; };
   G.mastery = (p, heroId) => (p.mastery[heroId] ?? ((p.traits || []).includes('flexible') ? 40 : 25));
   G.topHeroes = (p, n = 3) => Object.entries(p.mastery).sort((a, b) => b[1] - a[1]).slice(0, n);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -18,7 +22,7 @@
     const base = tier + (age <= 19 ? -3 : age <= 21 ? 0 : age <= 23 ? 1 : age <= 26 ? 3 : 2); // 12-14 P2: 어린 선수는 지금 약하고 잠재 폭이 큼(평균 이동 ≈ 0)
     const p = {
       id, name, age, role,
-      mech: clamp(base + ri(rng, -12, 12), 20, 95), sense: clamp(base + ri(rng, -12, 12), 20, 95), team: clamp(base + ri(rng, -12, 12), 20, 95),
+      mech: clamp(base + ri(rng, -12, 12), 20, 95), team: Math.round((clamp(base + ri(rng, -12, 12), 20, 95) + clamp(base + ri(rng, -12, 12), 20, 95)) / 2), // 팀워크 = 예전 판단력·팀워크 두 값의 평균(난수 순서 유지)
       potential: 0, condition: ri(rng, 70, 90), mastery: {}, teamId: null, salary: 0,
       season: { games: 0, k: 0, d: 0, a: 0, mvp: 0 },
     };
@@ -53,7 +57,7 @@
       p.gs = +(u < 0.12 ? 1.38 + 0.25 * v : u < 0.78 ? 0.85 + 0.3 * v : 0.6 + 0.25 * v).toFixed(2); // 빠름 12% · 보통 66% · 느림 22%
       p.peak = 22 + Math.floor(h('pk') * 5); p.decAge = p.peak + 1 + Math.floor(h('dk') * 3); /* 노쇠 시작 23~29세(평균 26) */ p.dec = +(0.7 + 0.6 * h('dr')).toFixed(2);
     }
-    if (!(p.dec > 0)) p.dec = 1; if (!p.xp) p.xp = { mech: 0, sense: 0, team: 0 };
+    if (!(p.dec > 0)) p.dec = 1; if (!p.xp) p.xp = { mech: 0, team: 0 };
     return p;
   };
   // 나이·잠재력·정체기에 따른 성장 배수(훈련·경기 공용). 잠재력에 가까울수록 느려지고 넘으면 거의 멈춤
@@ -71,8 +75,8 @@
   // 사람 구단 시작 선수를 계획 종합·나이·잠재에 맞춘다(능력치 셋을 같은 만큼 옮겨 종합을 정확히)
   function fitStart(p, pl, add, rng) {
     const want = Math.round(pl.ov + add), d = want - G.overall(p);
-    for (const k of ['mech', 'sense', 'team']) p[k] = clamp(p[k] + d, 20, 95);
-    for (let i = 0; i < 6 && G.overall(p) !== want; i++) { const k = ['mech', 'sense', 'team'][i % 3]; p[k] = clamp(p[k] + Math.sign(want - G.overall(p)), 20, 95); }
+    for (const k of ['mech', 'team']) p[k] = clamp(p[k] + d, 20, 95);
+    for (let i = 0; i < 6 && G.overall(p) !== want; i++) { const k = ['mech', 'team'][i % 2]; p[k] = clamp(p[k] + Math.sign(want - G.overall(p)), 20, 95); }
     p.age = pl.age; p.potential = clamp(G.overall(p) + (pl.pot ?? ri(rng, 4, 14)), G.overall(p), 99);
     if (pl.wide) for (const h of G.HEROES.filter(h => !p.mastery[h.id]).sort(() => rng() - 0.5).slice(0, 4)) p.mastery[h.id] = clamp(G.overall(p) - ri(rng, 0, 8), 20, 85); // 넓은 영웅 숙련
     p.salary = G.salaryOf(p);
@@ -152,6 +156,7 @@
   // 저장 변환(12-13 3대3 개편): 예전 5대5 저장은 로스터 앞 3명(사람) / 상위 3명(AI)이 자동으로 주전. 초과 선수는 방출하지 않는다.
   // 주급 기준(econBase)은 주전 주급 합으로 잡혀 있어 3명 기준으로 줄인다. 다시보기는 저장된 스펙(5명)을 그대로 재생한다.
   G.migrate = function (st) {
+    if (st && st.players) { for (const id in st.players) G.mergeSense(st.players[id]); for (const t of st.teams || []) for (const id in (t.train || {})) if (t.train[id] && t.train[id].focus === 'sense') t.train[id].focus = 'team'; } // 12-15 판단력 → 팀워크
     // 12-14 개편: 모든 시리즈 BO3(결승 BO5)+하드 피어리스. 예전 저장은 진행 중인 시리즈가 없을 때 켜고(있으면 그 주가 끝난 뒤 endWeek 에서), 지난 단판 결과는 그대로(시리즈 1:0과 같음)
     if (st && Array.isArray(st.teams) && st.bo3 == null && !st.series) { st.bo3 = 1; (st.news = st.news || []).push({ week: st.week, text: '경기 규칙 개편: 이번 주부터 모든 경기가 3판 2선승(결승 5판 3선승)과 하드 피어리스로 바뀝니다. 앞 세트에서 양 팀이 고른 영웅은 그 시리즈 동안 다시 고를 수 없습니다.' }); }
     if (!st || !Array.isArray(st.teams) || st.teamSize === TEAM_SIZE) return st;
@@ -164,6 +169,7 @@
     seed = seed ?? Math.floor(Math.random() * 1e9);
     const rng = G.makeRng(seed);
     const usedN = new Set(), usedT = new Set(teamName ? [teamName] : []);
+    { const em = emblem && G.EMBLEMS && G.EMBLEMS.find(e => e.key === emblem); if (em) usedT.add('\u0000 ' + em.ko); } // 사람 구단이 고른 문장 별명은 AI 구단 이름에 쓰지 않음(같은 문장 두 개 방지)
     const st = { version: 1, teamSize: TEAM_SIZE, bo3: 1, seed, season: 1, week: 0, teams: [], players: {}, schedule: [], results: [], news: [], rngState: seed, difficulty };
     const aiCols = G.TEAM_COLORS.filter(c => c !== teamColor), aiOff = (G.DIFFICULTY[difficulty] || G.DIFFICULTY.normal).ai;
     for (let i = 0; i < teamCount; i++) {
@@ -399,7 +405,7 @@
       season: st.season, phase: G.phaseOf(st), week: st.week, a: ta.id, b: tb.id, winner: win.id, seed: matchSeed, playoff: po || undefined,
       score: [res.teams[0].kills, res.teams[1].kills], towers: [res.teams[0].towers, res.teams[1].towers],
       minutes: +(res.ticks / G.TPS / 60).toFixed(1), reason: res.reason, mvp: mvp ? mvp.playerId : null,
-      specA: snapA, specB: snapB, tacticLog: res.tacticLog || [], fm: res.fm && res.fm.W !== 1200 ? (res.fm.rv && G.fmByRv(res.fm.rv) === res.fm ? res.fm.rv : res.fm) : undefined, // 등록된 형식은 이름만(저장 크기: 형식 통째는 세트당 약 0.85KB)
+      specA: snapA, specB: snapB, tacticLog: res.tacticLog || [], fm: res.fm && res.fm.rv && G.fmByRv(res.fm.rv) === res.fm ? res.fm.rv : res.fm && res.fm.W !== 1200 ? res.fm : undefined, // 등록된 형식은 이름만(저장 크기: 형식 통째는 세트당 약 0.85KB). 12-14 야간: 넥서스 전장(W 1200)도 이름을 남김 — 예전엔 빠져서 다시보기가 '지금 기본 형식'으로 돌았음
       set: setInfo ? setInfo.set : undefined, series: setInfo ? setInfo.series : undefined,
       best: B3 ? setInfo.best : undefined, end: B3 && setInfo.end ? 1 : undefined, // best = 몇 판 승부, end = 시리즈 마지막 세트
     };
@@ -435,17 +441,17 @@
       patch: Object.fromEntries(s.picks.filter(p => s.patch && s.patch[p.heroId]).map(p => [p.heroId, s.patch[p.heroId]])),
       picks: s.picks.map(p => ({
         heroId: p.heroId, playerId: p.player.id,
-        player: { id: p.player.id, name: p.player.name, mech: p.player.mech, sense: p.player.sense, team: p.player.team, condition: p.player.condition, traits: p.player.traits || [], mastery: { [p.heroId]: G.mastery(p.player, p.heroId) } },
+        player: { id: p.player.id, name: p.player.name, mech: p.player.mech, sense: p.player.sense ?? p.player.team, team: p.player.team, condition: p.player.condition, traits: p.player.traits || [], mastery: { [p.heroId]: p.player.mastery && p.player.mastery[p.heroId] } }, // 경기가 읽는 값 그대로(없으면 비움): 예전엔 G.mastery(만능 특성 40)를 넣어 조준·궁극기 게이지(없으면 25)와 달라 다시보기가 어긋났음(12-14 야간)
       })),
     };
   }
-  G.fmByRv = rv => [G.FORMAT_BO3, G.FORMAT_K2].find(f => f && f.rv === rv); // 규칙 버전 이름 → 형식(새 형식을 만들면 여기에 추가, 이미 저장된 이름의 값은 바꾸지 말 것)
+  G.fmByRv = rv => [G.FORMAT_ARENA, G.FORMAT_ARENA_L, G.FORMAT_FIELD, G.FORMAT_BO3, G.FORMAT_K2].find(f => f && f.rv === rv); // 규칙 버전 이름 → 형식(새 형식을 만들면 여기에 추가, 이미 저장된 이름의 값은 바꾸지 말 것)
   G.replaySim = rec => new G.Sim(rec.specA, rec.specB, rec.seed, { tacticLog: rec.tacticLog, fm: typeof rec.fm === 'string' ? G.fmByRv(rec.fm) : rec.fm });
 
   // 재생용: 저장된 결과로 같은 경기 다시 만들기 (선수 능력치는 경기 당시 스냅샷이 아니라 현재값이므로 정확 재현은 snap 필요)
-  // 12-14 P1·P2: 사람 구단의 '코치 맡김' 제거(개발자 11번). 기본은 고른 훈련(세 능력치에 나눠 쌓음), 예전 저장의 auto 도 고른 훈련으로 본다
-  G.TRAIN_OPTIONS = { all: '고른 훈련', mech: '피지컬', sense: '판단력', team: '팀워크', hero: '영웅 숙련', rest: '휴식' };
-  G.autoPlan = p => p.condition < 55 ? { focus: 'rest' } : { focus: ['mech', 'sense', 'team'].sort((a, b) => p[a] - p[b])[0] }; // 시험 코드(?coach=1·측정 도구)용
+  // 12-14 P1·P2: 사람 구단의 '코치 맡김' 제거(개발자 11번). 기본은 고른 훈련(두 능력치에 나눠 쌓음), 예전 저장의 auto 도 고른 훈련으로 본다
+  G.TRAIN_OPTIONS = { all: '고른 훈련', mech: '피지컬', team: '팀워크', hero: '영웅 숙련', rest: '휴식' };
+  G.autoPlan = p => p.condition < 55 ? { focus: 'rest' } : { focus: ['mech', 'team'].sort((a, b) => p[a] - p[b])[0] }; // 시험 코드(?coach=1·측정 도구)용
   G.planOf = (t, id, p) => { const pl = t.train[id]; if (!pl || pl.focus === 'auto') return t.human && G.HUMAN_AUTO_TRAIN ? G.autoPlan(p) : { focus: 'all' }; return pl; };
   // 훈련 성장 공식(주간 정산 endWeek 와 훈련 화면 미리보기 trainRange 가 같이 쓴다). R = 무작위 배수: 능력치 0.6~1.4, 영웅 숙련 3~7
   // 주간 훈련 경험치(한 능력치에 집중했을 때). R = 무작위 배수 0.8~1.2
@@ -454,9 +460,9 @@
     const mentored = p.age <= 22 && t.roster.some(o => o !== p.id && (st.players[o].traits || []).includes('mentor'));
     return G.GROW.week * G.growK(st, p) * (1 + G.facLv(t, 'train') * 0.1) * (mentored ? 1.15 : 1) * R * (0.7 + p.condition / 300) * (tr.includes('grower') ? 1.4 : 1) * (tr.includes('lazy') ? 0.65 : 1);
   };
-  // 계획별 능력치 경험치 {mech, sense, team}
-  G.planXp = (st, t, p, plan, R) => { const g = G.statGain(st, t, p, R), o = { mech: 0, sense: 0, team: 0 };
-    if (plan.focus in o) o[plan.focus] = g; else if (plan.focus === 'all') for (const k in o) o[k] = g * G.GROW.all; else if (plan.focus === 'hero') o.sense = g * G.GROW.heroSense; return o; };
+  // 계획별 능력치 경험치 {mech, team}. 능력치가 셋 → 둘이 되어 한 능력치 훈련의 종합 상승이 1/3 → 1/2 로 커지므로 2/3 배(예전 성장 속도 유지)
+  G.planXp = (st, t, p, plan, R) => { const g = G.statGain(st, t, p, R), o = { mech: 0, team: 0 };
+    if (plan.focus in o) o[plan.focus] = g * 2 / 3; else if (plan.focus === 'all') for (const k in o) o[k] = g * G.GROW.all; else if (plan.focus === 'hero') o.team = g * G.GROW.heroSense * 2 / 3; return o; };
   G.heroGainTo = (t, m0, R) => Math.min(99, m0 + R * (1 + G.facLv(t, 'lab') * 0.3) * Math.max(0.03, (100 - m0) / 60));
   G.condAfter = (t, p, plan) => clamp(p.condition + (plan.focus === 'rest' ? 18 + G.facLv(t, 'dorm') * 4 : 2 + G.facLv(t, 'dorm')), 0, 100);
   // 훈련 화면 미리보기: 같은 공식에 무작위 배수의 양끝을 넣은 범위. 상태·난수는 건드리지 않는다
@@ -494,7 +500,7 @@
       // AI 훈련 계획
       if (!t.human) for (const id of t.roster) {
         const p = st.players[id];
-        t.train[id] = p.condition < 55 ? { focus: 'rest' } : { focus: ['mech', 'sense', 'team', 'hero'][Math.floor(rng() * 4)], hero: G.topHeroes(p, 1)[0]?.[0] };
+        t.train[id] = p.condition < 55 ? { focus: 'rest' } : { focus: ['mech', 'team', 'team', 'hero'][Math.floor(rng() * 4)], hero: G.topHeroes(p, 1)[0]?.[0] };
       }
       for (const id of t.roster) {
         const p = st.players[id], plan = G.planOf(t, id, p);
@@ -504,9 +510,9 @@
         p.condition = cond;
         if (plan.focus === 'hero') { const hid = plan.hero || G.topHeroes(p, 1)[0]?.[0]; if (hid) p.mastery[hid] = G.heroGainTo(t, G.mastery(p, hid), 3 + rng() * 4); }
         const up = [];
-        if (xp) for (const k of ['mech', 'sense', 'team']) if (xp[k] && G.addXp(p, k, xp[k])) up.push(k);
+        if (xp) for (const k of ['mech', 'team']) if (xp[k] && G.addXp(p, k, xp[k])) up.push(k);
         if (G.overall(p) > p.potential) p.potential = G.overall(p); // 잠재력은 지금 종합보다 낮게 보이지 않게
-        if (t.human && up.length) news.push({ text: `${p.name} 훈련 성과: ${up.map(k => ({ mech: '피지컬', sense: '판단력', team: '팀워크' })[k] + ' +1').join(', ')}${G.overall(p) > before ? ` (종합 ${before} → ${G.overall(p)})` : ''}`, tid: t.id }); // tid: 그 구단 감독에게만 보이는 소식
+        if (t.human && up.length) news.push({ text: `${p.name} 훈련 성과: ${up.map(k => ({ mech: '피지컬', team: '팀워크' })[k] + ' +1').join(', ')}${G.overall(p) > before ? ` (종합 ${before} → ${G.overall(p)})` : ''}`, tid: t.id }); // tid: 그 구단 감독에게만 보이는 소식
       }
       // AI 영입: 로스터가 적으면 보강, 이적 기간에는 주전보다 확실히 나은 자유계약 선수로 교체
       if (!t.human && G.marketOpen(st)) {
@@ -534,7 +540,7 @@
         const say = (text, priv) => { if (t.human) news.push(priv ? { text, tid: t.id } : text); };
         if (roll < 0.3) { // 각성: 어린 선수의 능력치 하나가 오른다
           const p = pick(ps.filter(p => p.age <= 23 && p.potential > G.overall(p))); if (!p) continue;
-          const k = pick(['mech', 'sense', 'team']), lab = { mech: '피지컬', sense: '판단력', team: '팀워크' }[k], v = 40 + Math.round(er() * 4) * 10;
+          const k = pick(['mech', 'team', 'team']), lab = { mech: '피지컬', team: '팀워크' }[k], v = 40 + Math.round(er() * 4) * 10;
           G.addXp(p, k, v); say(`${p.name}, 연습 경기에서 감을 잡았습니다 (${lab} 경험치 +${v})`, true);
         } else if (roll < 0.55) { // 슬럼프: 주전 한 명 컨디션 하락. 침착(steady) 특성은 버틴다
           const p = pick(G.starters(st, t)); if (!p || (p.traits || []).includes('steady')) continue;
@@ -944,7 +950,7 @@
     // 2) 다른 지역 팀: 은퇴로 빈 역할을 신인으로 채우고, 수준을 우리 리그 상위권에 맞춘다(지역 1번 시드는 상위 3팀 평균 +2, 2번 시드는 -2)
     if (st.world && st.world.teams) {
       const aiOff = (G.DIFFICULTY[st.difficulty] || G.DIFFICULTY.normal).ai, usedN = new Set(Object.values(st.players).map(p => p.name));
-      const avg5 = t => { const ps = t.roster.map(id => st.players[id]).sort((a, b) => G.overall(b) - G.overall(a)).slice(0, TEAM_SIZE); return ps.reduce((a, p) => a + (p.mech + p.sense + p.team) / 3, 0) / Math.max(1, ps.length); };
+      const avg5 = t => { const ps = t.roster.map(id => st.players[id]).sort((a, b) => G.overall(b) - G.overall(a)).slice(0, TEAM_SIZE); return ps.reduce((a, p) => a + G.overall(p), 0) / Math.max(1, ps.length); };
       const dom = G.divTeams(st, 1).map(avg5).sort((a, b) => b - a), domTop = (dom[0] + dom[1] + dom[2]) / 3;
       st.world.teams.forEach((t, i) => {
         t.roster = t.roster.filter(id => st.players[id] && !st.players[id].retired);
@@ -954,7 +960,7 @@
           p.teamId = t.id; p.foreign = true; p.age = ri(rng, 18, 21); p.potential = Math.max(p.potential, Math.min(99, G.overall(p) + 10)); st.players[p.id] = p; t.roster.push(p.id);
         }
         const target = domTop + aiOff * 0.4 + ((i === 0 || i === 2 || i === 4) ? 2 : -2) + (rng() * 4 - 2), d = Math.max(-6, Math.min(8, target - avg5(t)));
-        for (const id of t.roster) { const p = st.players[id]; for (const k of ['mech', 'sense', 'team']) p[k] = Math.max(20, Math.min(95, +(p[k] + d).toFixed(1))); for (const h in p.mastery) p.mastery[h] = Math.max(20, Math.min(95, p.mastery[h] + d * 0.6)); }
+        for (const id of t.roster) { const p = st.players[id]; for (const k of ['mech', 'team']) p[k] = Math.max(20, Math.min(95, +(p[k] + d).toFixed(1))); for (const h in p.mastery) p.mastery[h] = Math.max(20, Math.min(95, p.mastery[h] + d * 0.6)); }
       });
     }
     // 3) 빈자리 충원(AI만, 약한 팀부터 6명까지). 사람 구단은 개막 주 이적 기간에 직접 고른다
@@ -1032,7 +1038,7 @@
       G.growOf(p);
       // 노쇠: 나이 일괄이 아니라 선수마다 다른 시작 나이(decAge)·속도(dec). 반응 속도(피지컬)가 먼저, 판단력은 늦게 떨어진다(Thompson 외 2014, StarCraft 2 반응 시간 연구)
       if (p.age >= p.decAge) { const y = p.age - p.decAge, d = p.dec * (0.8 + 0.4 * y) * ((p.traits || []).includes('veteran') ? 0.5 : 1);
-        for (const [k, w] of [['mech', 1.4], ['sense', 0.6], ['team', 1]]) { const v = d * w * (0.7 + grng() * 0.6); p[k] = Math.max(20, Math.round(p[k] - v)); } }
+        for (const [k, w] of [['mech', 1.4], ['team', 0.6]]) { const v = d * w * (0.7 + grng() * 0.6); p[k] = Math.max(20, Math.round(p[k] - v)); } }
       // 정체기: 23세 이하도 15% 확률로 한 해 성장이 더딤(개발자 21번 '어린 선수도 정체기')
       if (p.age <= 23 && grng() < G.GROW.slowP) p.slow = st.season; else delete p.slow; // 이 루프는 st.season++ 뒤
       // 비시즌 감각 저하: 아주 높은 숙련은 조금 깎인다(몇 년 지나면 전원 99가 되는 것을 막음)
@@ -1089,8 +1095,8 @@
   G.isSerEnd = r => !r.best || !!r.end;
   G.isPair = (r, a, b) => (r.a === a && r.b === b) || (r.a === b && r.b === a);
   G.serScore = (r, a) => { const v = r.series || r.score, k = r.a === a ? 0 : 1; return [v[k], v[1 - k]]; }; // a 구단 기준 [내 세트, 상대 세트]
-  // 경기 출전 경험치(보조): 세 능력치에 조금씩. 잘했다고 더 주지 않는다(개발자 21번)
-  G.matchXp = (st, p) => { if (!p) return; const v = G.GROW.match * G.growK(st, p); for (const k of ['mech', 'sense', 'team']) G.addXp(p, k, v); if (G.overall(p) > p.potential) p.potential = G.overall(p); };
+  // 경기 출전 경험치(보조): 두 능력치에 조금씩. 잘했다고 더 주지 않는다(개발자 21번)
+  G.matchXp = (st, p) => { if (!p) return; const v = G.GROW.match * G.growK(st, p); for (const k of ['mech', 'team']) G.addXp(p, k, v); if (G.overall(p) > p.potential) p.potential = G.overall(p); };
   G.finishSeries = function (st, ta, tb, wins) {
     const win = wins[0] > wins[1] ? ta : tb, lose = win === ta ? tb : ta;
     if (!G.isPlayoffWeek(st)) { win.w++; lose.l++; }

@@ -15,7 +15,7 @@
 
   // ---------- 영웅별 정의 ----------
   // passive: 훅 함수 모음, ult: { name, good(sim,h) 좋은 조건, any(sim,h) 쓸 수 있는 대상 있음, cast(sim,h,k) }
-  const foes = (sim, h) => sim.heroes.filter(e => !e.dead && e.team !== h.team && !(e.ab && e.ab.untarget > 0));
+  const foes = (sim, h) => sim.heroes.filter(e => !e.dead && e.team !== h.team && !(e.ab && e.ab.untarget > 0) && (!sim.field || sim.sees(h.team, e))); // 넓은 전장: 수풀에 숨은 적 제외
   const allies = (sim, h) => sim.heroes.filter(a => !a.dead && a.team === h.team);
   const near = (list, c, r) => list.filter(u => dist(u, c) <= r);
   const lowest = list => list.reduce((a, b) => (!a || b.hp / b.maxHp < a.hp / a.maxHp ? b : a), null);
@@ -447,7 +447,7 @@
     const d = def(h); if (!d || !d.ult || !MODE().ult || h.ab.ult < 100 || h.stun > 0) return false;
     const team = h.team, p = h.player, now = sim.tick;
     if (now < sim.ab.lock[team]) return false;
-    const sense = p.sense ?? 50, wait = sense >= 65 ? T(4) : sense >= 40 ? T(2) : 0;
+    const sense = p.sense ?? 50, wait = sim.fm && sim.fm.arena ? (sense >= 65 ? T(1) : sense >= 40 ? T(0.5) : 0) : sense >= 65 ? T(4) : sense >= 40 ? T(2) : 0;
     const good = d.ult.good(sim, h), any = d.ult.any(sim, h);
     if (!any) { h.ab.wait = 0; return false; }
     if (!good) { h.ab.wait = (h.ab.wait || 0) + 1; if (h.ab.wait < wait) return false; }

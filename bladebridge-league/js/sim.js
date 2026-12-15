@@ -41,10 +41,12 @@
       // 경기 형식(인원)별 전장 길이·구조물 체력. 5명(예전 기록 다시보기)은 1200·1배 그대로
       const nP = Math.max(specA.picks.length, specB.picks.length), FM = opts.fm || (G.FORMAT && G.FORMAT[nP]) || { W: 1200, structHp: 1 }; // opts.fm: 다시보기는 기록된 형식 그대로
       MAP.W = FM.W; this.fm = FM;
+      MAP.H = FM.H ?? 260; MAP.CY = FM.CY ?? 130; MAP.HALF = FM.HALF ?? 80; // 12-14 B안 넓은 전장(fm.field)은 세로가 넓다. 예전 형식은 예전 값 그대로
+      this.field = FM.field && G.makeField ? G.makeField(FM) : null; if (this.field) { this.vis = [new Set(), new Set()]; this.pend = []; }
       for (let t = 0; t < 2; t++) {
         for (const d0 of STRUCT_DEF) {
           // 12-14 개편(fm.duo): 진영마다 포탑 1 + 넥서스 1. 포탑 자리·체력은 형식에서. 예전 형식은 3개 그대로
-          if (FM.duo && d0.kind === 'inner') continue;
+          if ((FM.duo && d0.kind === 'inner') || (FM.arena && d0.kind !== 'core')) continue; // 31차 넥서스 전장(fm.arena): 넥서스만
           const d = FM.duo ? { ...d0, x: d0.kind === 'core' ? (FM.coreX ?? d0.x) : FM.towerX, hp: d0.kind === 'core' ? (FM.coreHp ?? d0.hp) : (FM.towerHp ?? d0.hp), atk: d0.kind === 'core' ? (FM.coreAtk ?? d0.atk) : (FM.towerAtk ?? d0.atk) } : d0;
           this.add({
             type: 'struct', kind: d.kind, order: d.order, team: t,
@@ -61,7 +63,7 @@
       this.maxTicks = FM.maxMin ? Math.round(FM.maxMin * 60 * TPS) : MAX_TICKS;
       this.waveEvery = FM.wave || WAVE_EVERY; this.itemCost = FM.itemCost || ITEM_COST;
       // 회복 발판(fm.pads): 외길 양쪽에 1개씩. 활성 발판을 먼저 밟은 영웅 쪽 팀의 근처 영웅이 회복
-      this.pads = FM.pads ? FM.pads.x.map((x, i) => ({ i, x: Math.round(x * MAP.W / 1200), y: MAP.CY, readyAt: FM.pads.first, side: i === 0 ? 0 : 1 })) : null;
+      this.pads = FM.pads ? (FM.pads.pts ? FM.pads.pts.map(([x, y], i) => ({ i, x, y, readyAt: FM.pads.first, side: -1 })) : FM.pads.x.map((x, i) => ({ i, x: Math.round(x * MAP.W / 1200), y: MAP.CY, readyAt: FM.pads.first, side: i === 0 ? 0 : 1 }))) : null; // pts = 넓은 전장의 발판 자리(절대 좌표)
       if (G.synergyOf) for (let t = 0; t < 2; t++) { const hs = this.heroes.filter(h => h.team === t), sy = G.synergyOf(hs.map(h => h.def.id)); for (const h of hs) h.syn = 1 + (G.SYN_K || 0) * (sy[h.def.id] || 0); }
     }
 
@@ -76,7 +78,7 @@
     }
 
     addHero(t, pick, slot) {
-      const def = G.HERO_BY_ID[pick.heroId], role = G.ROLES[def.role], p = pick.player, hs = def.stats || role;
+      const def = G.HERO_BY_ID[pick.heroId], role = G.ROLES[def.role], p = pick.player.sense == null ? Object.assign({}, pick.player, { sense: pick.player.team }) : pick.player, hs = def.stats || role; // 12-15 판단력을 팀워크에 합침: 새 선수는 팀워크가 판단 행동도 맡음(예전 다시보기는 기록된 판단력 그대로)
       const patch = this.teams[t].spec.patch || {};
       const pm = (patch[def.id] || 1) * ((G.HERO_POWER && G.HERO_POWER[def.id]) || 1); // 시즌 패치 × 기본 균형 계수
       let perf = this.perf(p, def.id) * pm;
@@ -134,7 +136,8 @@
       this.tick++;
       if (this.tick % 300 === 0) (this.goldLog = this.goldLog || []).push(Math.round(this.heroes.reduce((a, h) => a + (h.team ? -h.st.gold : h.st.gold), 0))); // 30초마다 골드 차(블루 기준)
       while (this.pendingTactics.length && this.pendingTactics[0].tick <= this.tick) { const c = this.pendingTactics.shift(); this.applyTactic(c.team, c.tactic); }
-      if ((this.tick - 30) % this.waveEvery === 0 && this.tick >= 30) this.spawnWave();
+      if (!this.fm.noMinion && (this.tick - 30) % this.waveEvery === 0 && this.tick >= 30) this.spawnWave(); // 31차 넥서스 전장: 미니언 없음
+      if (this.field) this.visStep();
       for (const u of this.units) {
         if (!u.alive) continue;
         if (u.type === 'hero') this.heroStep(u);
@@ -143,8 +146,9 @@
         if (this.ended) break;
       }
       if (this.pads && !this.ended) this.padStep();
+      if (this.field && !this.ended) this.pendStep();
       if (this.fm.siegeSteps && this.tick % 600 === 0) { const st = this.fm.siegeSteps.find(([mn]) => mn * 600 === this.tick); // 후반 압박 단계 시작(연출·기록 전용)
-        if (st) { const pc = Math.round((st[1] - 1) * 100); this.events.push({ k: 'siege', mul: st[1], first: st === this.fm.siegeSteps[0] }); this.feed.push({ t: this.tick, team: -1, text: `${st === this.fm.siegeSteps[0] ? '결전의 시간' : '압박 강화'}: 구조물이 받는 피해 +${pc}%`, big: true }); } }
+        if (st) { const pc = Math.round((st[1] - 1) * 100); this.events.push({ k: 'siege', mul: st[1], first: st === this.fm.siegeSteps[0] }); this.feed.push({ t: this.tick, team: -1, text: `${st === this.fm.siegeSteps[0] ? '결전의 시간' : '압박 강화'}: ${this.fm.arena ? '넥서스' : '구조물'}가 받는 피해 +${pc}%`, big: true }); } }
       if (this.tick % 20 === 0) this.units = this.units.filter(u => u.alive);
       this.fx = this.fx.filter(f => --f.ttl > 0);
       if (this.events.length > 400) this.events.splice(0, 200); // 화면이 안 읽으면 버림 (연출 전용)
@@ -323,6 +327,7 @@
       const dx = tx - u.x, dy = ty - u.y, d = Math.sqrt(dx * dx + dy * dy);
       if (d <= stopAt || d < 0.01) return;
       const s = Math.min(u.spd, d - stopAt);
+      if (this.field) return this.fieldMove(u, dx / d * s, dy / d * s);
       u.x += dx / d * s; u.y = clampY(u.y + dy / d * s);
     }
     separate(u) {
@@ -339,6 +344,7 @@
       const as = isHero ? u.as / (u.buffAs || 1) : u.as;
       u.atkT = Math.max(3, Math.round(as));
       u.atkAt = this.tick; u.atkTx = tgt.x; // 연출용
+      if (this.field && u.type === 'hero') u.revealT = this.tick + 15; // 공격하면 수풀에서도 1.5초 드러남
       let a = u.atk * (isHero ? u.buffAtk : 1);
       if (u.type === 'struct') {
         if (tgt.type === 'hero') { a *= 1 + 0.3 * u.stack; u.stack = Math.min(u.stack + 1, 5); } else { a *= 0.75; u.stack = 0; }
@@ -389,6 +395,7 @@
           if (!u.alive || u.dead || u.team === m.team) continue;
           const d = dist(m, u); if (d > 160) continue;
           if (u.type === 'struct' && !this.vulnerable(u)) continue;
+          if (this.field && u.type === 'hero' && !this.sees(m.team, u)) continue;
           const pri = u.type === 'minion' ? 0 : u.type === 'struct' ? 80 : 140;
           if (d + pri < bs) { bs = d + pri; best = u; }
         }
@@ -408,6 +415,7 @@
 
     // ---------- 영웅 AI ----------
     heroStep(h) {
+      if (this.field) return this.heroStepField(h); // B안 넓은 전장 AI(js/field.js)
       if (h.dead) {
         if (this.tick >= h.respawnAt) {
           h.dead = false; h.hp = h.maxHp; h.x = this.baseX(h.team); h.y = h.homeY; h.stun = 0; h.atkT = 0;
@@ -556,6 +564,7 @@
         let s;
         if (e.type === 'hero') {
           if (d > aggroR) continue;
+          if (this.field && !this.sees(h.team, e)) continue; // 넓은 전장: 수풀에 숨은 적은 못 노림
           const inRange = d <= h.range + e.r;
           if (!inRange && !this.safeAt(h.team, e.x, e.y) && !(tac.dive && e.hp / e.maxHp < 0.4)) continue;
           const focus = this.heroes.filter(a => a !== h && !a.dead && a.team === h.team && a.target === e).length;
@@ -593,21 +602,22 @@
     castSkill(h) {
       const sk = h.def.skill, p = h.player;
       const power = h.perf * (1 + 0.07 * h.itemLv);
-      const foes = this.heroes.filter(e => !e.dead && e.team !== h.team);
+      const foes = this.heroes.filter(e => !e.dead && e.team !== h.team && (!this.field || this.sees(h.team, e)));
       const allies = this.heroes.filter(a => !a.dead && a.team === h.team);
       const within = (list, c, r) => list.filter(u => dist(u, c) <= r);
       // 판단력에 따른 '다수 적중 기다리기': 35 이하 0초 → 65 이상 3초까지 고르게 늘어남(예전 64/65 경계 절벽 제거)
-      const holdMax = Math.round(Math.max(0, Math.min(1, (p.sense - 35) / 30)) * 30);
+      const holdMax = this.fm && this.fm.arena ? Math.round(Math.max(0, Math.min(1, (p.sense - 35) / 30)) * 5) : Math.round(Math.max(0, Math.min(1, (p.sense - 35) / 30)) * 30); // 넥서스 전장: 최대 0.5초
       // 5명 예전 형식(1200·1배)은 v0.20 판단 규칙 그대로 → 예전 기록 다시보기가 같은 결과(12-14 확인: 바꾸면 5명 30경기 해시가 달라짐)
       const legacy = !!(this.fm && this.fm.W === 1200 && this.fm.structHp === 1 && !this.fm.sense2), minAoe = p.sense >= 65 ? 2 : 1;
       const estHit = (e, base) => base * power * (e.type === 'hero' ? G.TUNE.heroDmg : 1) * 100 / (100 + e.armor);
       const killable = (list, base) => list.some(e => e.type === 'hero' && e.hp + (e.shield || 0) <= estHit(e, base) * 0.9);
       const cdMul = (1 - (p.mech - 50) * 0.002) * (p.traits && p.traits.includes('caster') ? 0.88 : 1) / Math.sqrt(h.pm || 1);
-      const done = () => { h.skillT = Math.round(sk.cd * cdMul); this.fx.push({ kind: 'skill', x: h.x, y: h.y, ttl: 12, team: h.team, name: sk.name }); this.events.push({ k: 'skill', x: h.x, y: h.y, team: h.team, sk: sk.kind, role: h.def.role }); return true; };
+      const done = () => { if (this.field) h.revealT = this.tick + 15; h.skillT = Math.round(sk.cd * cdMul); this.fx.push({ kind: 'skill', x: h.x, y: h.y, ttl: 12, team: h.team, name: sk.name }); this.events.push({ k: 'skill', x: h.x, y: h.y, team: h.team, sk: sk.kind, role: h.def.role }); return true; };
       const lowest = list => list.reduce((a, b) => (a && a.hp / a.maxHp <= b.hp / b.maxHp ? a : b), null);
       const pickTarget = (r) => {
         const c = foes.filter(e => dist(e, h) <= r && (this.safeAt(h.team, e.x, e.y) || dist(e, h) <= h.range + 10 || this.teams[h.team].tactic.dive));
         if (!c.length) return null;
+        if (this.field && p.team >= 60) { const cc = c.find(e => e.stun > 0); if (cc) return cc; } // 팀워크: 아군이 묶어 둔 적에게 스킬을 잇는다
         return p.sense >= 50 ? lowest(c) : c.reduce((a, b) => (dist(a, h) < dist(b, h) ? a : b));
       };
       const aoeAll = (cx, cy, r, dmg, stun) => {
@@ -621,6 +631,7 @@
       switch (sk.kind) {
         case 'stun': case 'nuke': {
           const t = pickTarget(sk.range); if (!t) return false;
+          if (this.field && !this.skillHits(h, t)) return done(); // 넓은 전장: 직선 스킬은 상대 피지컬만큼 빗나갈 수 있음
           this.damage(h, t, sk.dmg * power); if (sk.stun) t.stun = Math.max(t.stun, Math.round(sk.stun * Math.min(1.2, h.pm || 1)));
           this.fx.push({ kind: 'beam', x1: h.x, y1: h.y, x2: t.x, y2: t.y, ttl: 8, team: h.team });
           return done();
@@ -637,8 +648,9 @@
           if (legacy) { if (bn < minAoe) { h.hold = (h.hold || 0) + 1; if (h.hold < 30) return false; } }
           else { const sure = foes.filter(e => dist(e, h) <= sk.range && killable([e], sk.dmg));
             if (sure.length && bn < 2) bestC = sure[0];
-            else if (bn < 2 && holdMax > 0) { h.hold = (h.hold || 0) + 1; if (h.hold < holdMax) return false; } } // 다수 적중을 노리며 아낌
+            else if (bn < 2 && holdMax > 0 && (!this.fm.arena || foes.some(f => dist(f, bestC) > sk.radius && dist(f, bestC) <= sk.radius + 60))) { h.hold = (h.hold || 0) + 1; if (h.hold < holdMax) return false; } } // 다수 적중을 노리며 아낌
           h.hold = 0;
+          if (this.field) { this.fieldAoe(h, bestC, sk.radius, sk.dmg * power, sk.kind === 'aoestun' ? Math.round(sk.stun * Math.min(1.2, h.pm || 1)) : 0); return done(); } // 넓은 전장: 조준 → 0.5초 뒤 떨어짐(피할 수 있음)
           aoeAll(bestC.x, bestC.y, sk.radius, sk.dmg * power, sk.kind === 'aoestun' ? sk.stun : 0);
           return done();
         }
@@ -704,7 +716,7 @@
           // 적 둘 이상이 가까우면 바로. 적이 하나여도 범위 안 아군이 위험(체력 45% 미만)하면 바로. 아니면 판단력만큼 기다림
           if (legacy && within(foes, h, 260).length < minAoe) return false;
           const nf = within(foes, h, 260).length; if (nf < 1) return false;
-          if (!legacy && nf < 2 && !within(allies, h, sk.radius).some(a => a.hp / a.maxHp < 0.45) && holdMax > 0) { h.holdS = (h.holdS || 0) + 1; if (h.holdS < holdMax) return false; }
+          if (!legacy && nf < 2 && !within(allies, h, sk.radius).some(a => a.hp / a.maxHp < 0.45) && holdMax > 0 && (!this.fm.arena || within(foes, h, 320).length >= 2)) { h.holdS = (h.holdS || 0) + 1; if (h.holdS < holdMax) return false; }
           h.holdS = 0;
           for (const a of within(allies, h, sk.radius)) { a.shield = sk.shield * power * (this.hasTrait(h, 'healer') ? 1.25 : 1); a.shieldT = sk.dur; }
           this.fx.push({ kind: 'ring', x: h.x, y: h.y, r: sk.radius, ttl: 12, team: h.team, ally: true });
@@ -724,6 +736,7 @@
         }
         case 'hook': {
           const t = pickTarget(sk.range); if (!t || dist(t, h) < 80) return false;
+          if (this.field && !this.skillHits(h, t)) return done();
           const d = dist(t, h);
           const nd = d * 0.4; t.x = h.x + (t.x - h.x) / d * nd; t.y = clampY(h.y + (t.y - h.y) / d * nd);
           this.damage(h, t, sk.dmg * power); t.stun = Math.max(t.stun, Math.round(sk.stun * Math.min(1.2, h.pm || 1)));
